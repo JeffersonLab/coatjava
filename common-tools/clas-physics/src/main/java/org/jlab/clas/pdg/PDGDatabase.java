@@ -24,11 +24,11 @@ public class PDGDatabase {
     }
 
     static public PDGParticle getParticleById(int pid) {
+        if (particleDatabaseG3.containsKey(pid) == true) {
+            return particleDatabaseG3.get(pid);
+        }
         if (particleDatabase.containsKey(pid) == true) {
             return particleDatabase.get(pid);
-        }
-        else if (particleDatabaseG3.containsKey(pid) == true) {
-            return particleDatabaseG3.get(pid);
         }
         System.err.println("PDGDatabase::Error -> there is no particle with pid " + pid);
         return null;
@@ -54,9 +54,9 @@ public class PDGDatabase {
     private static HashMap<Integer, PDGParticle> initDatabaseG3(HashMap<Integer, PDGParticle> pdg) {
         HashMap<Integer, PDGParticle> g3 = new HashMap<>();
         for (PDGParticle p : pdg.values()) {
-            if (p.particleIdGeant != 0) {
-                g3.put(p.particleIdGeant, p);
-            }
+            int g3id = p.particleIdGeant;
+            if (g3id == 45 || g3id == 46 || g3id == 47 || g3id == 49)
+                g3.put(g3id, p);
         }
         return g3;
     }
