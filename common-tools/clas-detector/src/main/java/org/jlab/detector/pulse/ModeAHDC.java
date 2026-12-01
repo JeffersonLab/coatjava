@@ -92,7 +92,7 @@ public class ModeAHDC extends HipoExtractor  {
     public void baselineComputation(AHDCPulse p)
     {
         //Default baseline
-        float adcOffset = -99;
+        float adcOffset = 0;
         
         //Check if the wf has sufficient length, if not it is invalid
         if (p.numberOfBins >= this.nBaselineSamples+1){
