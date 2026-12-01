@@ -9,7 +9,7 @@ import org.jlab.detector.serial.Occupancer;
 import org.jlab.jnp.hipo4.data.Event;
 import org.jlab.jnp.hipo4.data.SchemaFactory;
 import org.jlab.jnp.hipo4.io.HipoWriterSorted;
-import org.jlab.jnp.utils.file.FileUtils;
+import org.jlab.utils.CLASResources;
 import org.json.JSONObject;
 
 /**
@@ -27,16 +27,16 @@ public class Clas12Writer extends HipoToHipoWriter {
     Occupancer occupancer;
     SerialHoncho serial;
     ConstantsManager conman;
-    SchemaFactory fullSchema;
     ParaTrigWriter paraWriter;
+    SchemaFactory fullSchema = CLASResources.getFullSchema();
+    long paraCount;
     long paraTriggerMask;
     int paraTriggerPrescale;
 
     private void init(JSONObject opts) {
         occupancer = new Occupancer(opts.optLong("occTriggerMask",(long)1<<39),opts.optInt("occEvents",100));
-        fullSchema = new SchemaFactory();
-        fullSchema.initFromDirectory(FileUtils.getEnvironmentPath("CLAS12DIR","etc/bankdefs/hipo4"));
-        serial = new SerialHoncho(fullSchema);
+        serial = new SerialHoncho();
+        runConfig = new Bank(fullSchema.getSchema("RUN::config"));
         conman = new ConstantsManager();
         conman.init("/runcontrol/hwp","/runcontrol/helicity");
         paraTriggerMask = opts.optLong("paraTriggerMask", 0);
