@@ -37,8 +37,15 @@ public class DetectorEventDecoder {
     private TranslationTable translator = new TranslationTable();
 
     private int runNumber = 10;
+    private boolean runTablesLoaded;
 
     public DetectorEventDecoder(boolean development){
+        this(development, "default", null);
+    }
+
+    DetectorEventDecoder(boolean development, String variation, String timestamp) {
+        setVariation(variation);
+        if (timestamp != null) setTimestamp(timestamp);
         if(development==true){
             this.initDecoderDev();
         } else {
@@ -47,7 +54,7 @@ public class DetectorEventDecoder {
     }
 
     public DetectorEventDecoder(){
-        this.initDecoder();
+        this(false);
     }
 
     public DetectorEventDecoder(DetectorEventDecoder d) {
@@ -70,13 +77,14 @@ public class DetectorEventDecoder {
     }
 
     public void setRunNumber(int run){
-        if (run != this.runNumber) {
+        if (!runTablesLoaded || run != this.runNumber) {
             translator = new TranslationTable();
             fitterTables = new HashMap<>();
             for (DetectorType t : transTableNames.keySet())
                 translator.add(t, translationManager.getConstants(run, transTableNames.get(t)));
             for (DetectorType t: fitterTableNames.keySet())
                 fitterTables.put(t, fitterManager.getConstants(run, fitterTableNames.get(t)));
+            runTablesLoaded = true;
         }
         this.runNumber = run;
     }
