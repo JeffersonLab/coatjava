@@ -13,6 +13,11 @@
     <version>14.2.4-SNAPSHOT</version>
   </parent>
 
+  <properties>
+    <!-- don't run dependency analysis for this shaded JAR, since there's no Java source code in this module -->
+    <mdep.analyze.skip>true</mdep.analyze.skip>
+  </properties>
+
   <dependencies>
 
     <dependency>
@@ -165,10 +170,15 @@
                 <exclude>META-INF/*.SF</exclude>
                 <exclude>META-INF/*.DSA</exclude>
                 <exclude>META-INF/*.RSA</exclude>
+                <!-- replaced by ManifestResourceTransformer -->
+                <exclude>META-INF/MANIFEST.MF</exclude>
                 <!-- maven metadata about dependencies -->
                 <exclude>META-INF/maven/**</exclude>
-                <!-- module metadata -->
+                <!-- module metadata, root and multi-release -->
                 <exclude>module-info.class</exclude>
+                <exclude>META-INF/versions/*/module-info.class</exclude>
+                <!-- JavaFX native-image config -->
+                <exclude>META-INF/substrate/**</exclude>
                 <!-- IDE files, etc. -->
                 <exclude>.DS_Store</exclude>
                 <exclude>.classpath</exclude>
@@ -177,10 +187,24 @@
                 <exclude>.settings</exclude>
               </excludes>
             </filter>
+            <filter>
+              <!-- `lz4` is in both `jnp-hipo4` (transitive via `clas-io`) and `jevio`, so exclude `jevio`'s -->
+              <artifact>org.jlab.coda:jevio</artifact>
+              <excludes>
+                <exclude>net/jpountz/**</exclude>
+              </excludes>
+            </filter>
           </filters>
           <transformers>
+            <!-- merge META-INF/services files, including java.sql.Driver -->
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+              <resource>META-INF/LICENSE.txt</resource>
+            </transformer>
             <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
               <manifestEntries>
+                <Multi-Release>true</Multi-Release>
                 <Specification-Title>${project.artifactId}</Specification-Title>
                 <Specification-Version>${project.version}</Specification-Version>
                 <Implementation-Title>${project.artifactId}</Implementation-Title>
@@ -200,15 +224,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-deploy-plugin</artifactId>
-      </plugin>
-
-      <!-- no need for dependency analysis for this shaded JAR -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-dependency-plugin</artifactId>
-        <configuration>
-          <skip>true</skip>
-        </configuration>
       </plugin>
 
     </plugins>
