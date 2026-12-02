@@ -7,9 +7,7 @@ import org.jlab.detector.calib.utils.ConstantsManager;
 import org.jlab.detector.serial.SerialHoncho;
 import org.jlab.detector.serial.Occupancer;
 import org.jlab.jnp.hipo4.data.Event;
-import org.jlab.jnp.hipo4.data.SchemaFactory;
 import org.jlab.jnp.hipo4.io.HipoWriterSorted;
-import org.jlab.utils.CLASResources;
 import org.json.JSONObject;
 
 /**
@@ -28,8 +26,6 @@ public class Clas12Writer extends HipoToHipoWriter {
     SerialHoncho serial;
     ConstantsManager conman;
     ParaTrigWriter paraWriter;
-    SchemaFactory fullSchema = CLASResources.getFullSchema();
-    long paraCount;
     long paraTriggerMask;
     int paraTriggerPrescale;
 
