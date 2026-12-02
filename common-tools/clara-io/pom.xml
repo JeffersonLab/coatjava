@@ -56,7 +56,7 @@
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-reco</artifactId>
-      <version>14.2.2-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
   </dependencies>

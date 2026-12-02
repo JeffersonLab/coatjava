@@ -36,7 +36,6 @@ public class Clas12Writer extends HipoToHipoWriter {
     private void init(JSONObject opts) {
         occupancer = new Occupancer(opts.optLong("occTriggerMask",(long)1<<39),opts.optInt("occEvents",100));
         serial = new SerialHoncho();
-        runConfig = new Bank(fullSchema.getSchema("RUN::config"));
         conman = new ConstantsManager();
         conman.init("/runcontrol/hwp","/runcontrol/helicity");
         paraTriggerMask = opts.optLong("paraTriggerMask", 0);
@@ -71,7 +70,7 @@ public class Clas12Writer extends HipoToHipoWriter {
         if (!t.isEmpty()) writer.addEvent(t, 1);
         occupancer.process(((Event)event));
         super.writeEvent(event);
-        if (paraTriggerMask > 0 {
+        if (paraTriggerMask > 0) {
             paraWriter.addEvent((Event)event);
             if (!t.isEmpty()) paraWriter.addEvent(t,1);
         }
