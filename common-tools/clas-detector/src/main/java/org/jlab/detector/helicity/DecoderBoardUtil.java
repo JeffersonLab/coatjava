@@ -14,14 +14,15 @@ import org.jlab.jnp.hipo4.data.Bank;
  */
 public class DecoderBoardUtil extends SequenceUtil {
 
-    public static final DecoderBoardUtil PAIR = new DecoderBoardUtil((byte)2); 
-    public static final DecoderBoardUtil QUARTET = new DecoderBoardUtil((byte)4); 
-    public static final DecoderBoardUtil OCTET = new DecoderBoardUtil((byte)8); 
+    public static final DecoderBoardUtil QUARTET = new DecoderBoardUtil((byte)4, HelicityPattern.QUARTET); 
+    public static final DecoderBoardUtil THUEMORSE32 = new DecoderBoardUtil((byte)32, HelicityPattern.THUEMORSE32); 
 
     private final byte patternLength;
+    private final HelicityPattern patternType;
 
-    private DecoderBoardUtil(byte patternLength) {
-        this.patternLength = patternLength; 
+    private DecoderBoardUtil(byte patternLength, HelicityPattern patternType) {
+        this.patternLength = patternLength;
+        this.patternType = patternType;
     }
 
     /**
@@ -35,7 +36,7 @@ public class DecoderBoardUtil extends SequenceUtil {
         final byte patternDelay = (byte)(delayWindows/this.patternLength);
         final byte windowIndex = (byte)((delayWindows+phase)%this.patternLength);
         final byte patternHelicity = getPatternHelicity(getInt(bank,"helicityPArray"),patternDelay);
-        return getWindowHelicity(patternHelicity, windowIndex);
+        return getWindowHelicity(patternType,patternHelicity, windowIndex);
     }
 
     /**
@@ -54,6 +55,7 @@ public class DecoderBoardUtil extends SequenceUtil {
      */
     public boolean checkHelicities(Object bank) {
         return checkHelicities(
+                patternType,
                 getInt(bank,"patternArray"), 
                 getInt(bank,"helicityArray"), 
                 this.patternLength);
@@ -66,6 +68,7 @@ public class DecoderBoardUtil extends SequenceUtil {
      */
     public boolean check(Object bank) {
         return check(
+            patternType,
             getInt(bank,"pairArray"),
             getInt(bank,"patternArray"),
             getInt(bank,"helicityArray"),
