@@ -15,6 +15,8 @@ import java.util.logging.Logger;
  */
 public class SequenceUtil {
 
+    static final long THUEMORSE32 = 0b01101001100101101001011001101001;
+    
     // Register size for the pseudorandom helicity generator:
     static final int RNG_REGISTER_SIZE = 30;
 
@@ -62,12 +64,23 @@ public class SequenceUtil {
     /**
      * Get the expected helicity for one window in a pattern, based on the
      * first window in that pattern.
+     * @param pattern the pattern type
      * @param firstWindow helicity of the first window in the pattern
      * @param windowIndex index of the window of interest
      * @return helicity for the given window
      */
-    public static byte getWindowHelicity(byte firstWindow, byte windowIndex) {
-        return (byte) ( ((windowIndex+1)/2)%2 ^ firstWindow );
+    public static byte getWindowHelicity(HelicityPattern pattern, byte firstWindow, byte windowIndex) {
+        switch (pattern) {
+            case HelicityPattern.QUARTET -> {
+                return (byte) ( ((windowIndex+1)/2)%2 ^ firstWindow );
+            }
+            case HelicityPattern.THUEMORSE32 -> {
+                return (firstWindow == ((THUEMORSE32>>31))) ?
+                        (byte)((THUEMORSE32>>windowIndex)&1) :
+                        (byte)((~THUEMORSE32>>windowIndex)&1);
+            }
+            default -> throw new RuntimeException("Unsupported");
+        }
     }
 
     /**
@@ -76,12 +89,12 @@ public class SequenceUtil {
      * @param patternLength number of windows per pattern
      * @return whether the helicities are consistent with a good pattern sequence
      */
-    public static boolean checkHelicities(int patterns, int helicities, byte patternLength) {
+    public static boolean checkHelicities(HelicityPattern pattern, int patterns, int helicities, byte patternLength) {
         for (int i=SequenceUtil.SEQUENCE_LENGTH-1; i>0; --i) {
             if ( ((patterns>>i)&1) == (SequenceUtil.INVERT_BITS_CHECK?0:1) ) {
                 for (int j=1; j<patternLength && i-j>=0; ++j) {
                     if ( ((helicities>>(i-j))&1) != 
-                            SequenceUtil.getWindowHelicity((byte)((helicities>>i)&1),(byte)j) ) {
+                            SequenceUtil.getWindowHelicity(pattern, (byte)((helicities>>i)&1),(byte)j) ) {
                         Logger.getLogger(SequenceUtil.class.getName()).log(Level.WARNING,
                             "Bad pattern / helicity: {0} / {1}", new Object[]{toString(patterns), toString(helicities)});
                         return false;
@@ -131,10 +144,10 @@ public class SequenceUtil {
      * @param patternLength number of windows per pattern
      * @return whether everything looks good 
      */
-    public static boolean check(int pairs, int patterns, int helicities, byte patternLength) {
+    public static boolean check(HelicityPattern pattern, int pairs, int patterns, int helicities, byte patternLength) {
         boolean x = checkPairs(pairs);
         boolean y = checkPatterns(patterns, patternLength);
-        boolean z = checkHelicities(patterns, helicities, patternLength);
+        boolean z = checkHelicities(pattern, patterns, helicities, patternLength);
         return x && y && z;
     }
 }

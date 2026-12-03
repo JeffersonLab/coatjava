@@ -9,11 +9,16 @@ package org.jlab.detector.helicity;
  */
 public enum HelicityPattern {
 	
-    UDF     ( -1 ),
-    PAIR    ( 0 ),
-    QUARTET ( 1 ),
-    OCTET   ( 2 ),
-    TOGGLE  ( 3 );
+    UDF           (-1 ),
+    PAIR          ( 0 ),
+    QUARTET       ( 1 ),
+    OCTET         ( 2 ),
+    TOGGLE        ( 3 ),
+    THUEMORSE32   ( 4 ),
+    OCTOQUAD      ( 5 ),
+    THUEMORSE64   ( 8 ),
+    SIXTEENQUAD   ( 9 ),
+    THIRTYTWOPAIR ( 10 );
 
     private final int value;
 
