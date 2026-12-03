@@ -1628,7 +1628,8 @@ public class RICHGeoFactory{
     
     public int getChannel(int pmt, int anode) {
         int asic = this.pmt2Asic.get(pmt);
-        int maroc = this.anode2Maroc.get(anode);
+	//int tile = getTile(pmt);
+        int maroc = 1 + this.anode2Maroc.get(anode);
         return maroc+asic*64;
     }
 
