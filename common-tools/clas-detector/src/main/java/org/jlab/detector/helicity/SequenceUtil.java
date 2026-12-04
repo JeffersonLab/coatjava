@@ -15,7 +15,9 @@ import java.util.logging.Logger;
  */
 public class SequenceUtil {
 
-    static final long THUEMORSE32 = 0b01101001100101101001011001101001;
+    public record Pattern(int epics, int length, long sequence){}
+    static final Pattern QUARTET = new Pattern(1,4,0b0110);
+    static final Pattern THUEMORSE32 = new Pattern(4,32,0b01101001100101101001011001101001);
     
     // Register size for the pseudorandom helicity generator:
     static final int RNG_REGISTER_SIZE = 30;
@@ -75,12 +77,26 @@ public class SequenceUtil {
                 return (byte) ( ((windowIndex+1)/2)%2 ^ firstWindow );
             }
             case HelicityPattern.THUEMORSE32 -> {
-                return (firstWindow == ((THUEMORSE32>>31))) ?
-                        (byte)((THUEMORSE32>>windowIndex)&1) :
-                        (byte)((~THUEMORSE32>>windowIndex)&1);
+                return (byte)((THUEMORSE32.sequence>>windowIndex)&1 ^ firstWindow );
             }
-            default -> throw new RuntimeException("Unsupported");
+            default -> throw new RuntimeException("Unsupported HelicityPattern:  "+pattern);
         }
+    }
+
+    public static int getPatternLength(HelicityPattern pattern) {
+        switch (pattern) {
+            case HelicityPattern.QUARTET:
+                return 4;
+            case HelicityPattern.THUEMORSE32:
+                return 32;
+            default:
+                throw new RuntimeException("Unsupported HelicityPattern:  "+pattern);
+        }
+    }
+
+    public static byte getHelicity(HelicityPattern pattern, int windowDelay, int helicities) {
+        byte h0 = getPatternHelicity(helicities,(byte)(windowDelay%getPatternLength(pattern)));
+        return getWindowHelicity(pattern,h0,(byte)(windowDelay%getPatternLength(pattern)));
     }
 
     /**
