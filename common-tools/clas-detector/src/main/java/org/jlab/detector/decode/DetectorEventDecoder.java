@@ -234,6 +234,10 @@ public class DetectorEventDecoder {
     }
 
     private void fitMicromegaPulses(DetectorDataDgtz data, IndexedTable cfg) {
+        while (data.getADCSize() > 0 && data.getADCData(0).getPulseSize() == 0) {
+            data.removeADCData(0);
+        }
+        if (data.getADCSize() == 0) return;
         final short adcOffset = (short) cfg.getDoubleValueByHash("adc_offset", 0L);
         final double fineTimeStampResolution = (byte) cfg.getDoubleValueByHash("dream_clock", 0L);
         final double samplingTime = (byte) cfg.getDoubleValueByHash("sampling_time", 0L);
