@@ -55,15 +55,8 @@ mirror:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
   script:
-    - git config --global --add safe.directory $CI_PROJECT_DIR
-    - git config --global user.email "ci-bot@code.jlab.org"
-    - git config --global user.name "GitLab CI"
-    - git checkout development
-    - git config pull.rebase true
-    - git remote set-url origin https://github.com/jeffersonlab/coatjava
-    - git pull origin development
-    - git remote set-url origin https://gitlab-ci-token:${CI_JOB_TOKEN}@code.jlab.org/hallb/clas12/coatjava/coatjava.git
-    - git push
+    - git clone --mirror https://github.com/jeffersonlab/coatjava github
+    - cd github && git push --mirror https://gitlab-ci-token:${CI_JOB_TOKEN}@code.jlab.org/hallb/clas12/coatjava/avajtaoc.git
 
 build:
   stage: build
@@ -206,8 +199,8 @@ pages:
   script:
     - cp -r pages public
     - mkdir public/perf
-    - cp asprof*.html public/perf
-    - cp scaling*.svg public/perf
+    - ls asprof*.html && cp asprof*.html public/perf
+    - ls scaling*.svg && cp scaling*.svg public/perf
   pages: true
   artifacts:
     expire_in: 1 week
