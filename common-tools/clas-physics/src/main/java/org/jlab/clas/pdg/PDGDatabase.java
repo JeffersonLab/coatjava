@@ -51,6 +51,8 @@ public class PDGDatabase {
 
     private static HashMap<Integer, PDGParticle> initDatabase() {
         HashMap<Integer, PDGParticle> particleMap = new HashMap<Integer, PDGParticle>();
+
+        // Fermions and fotons:
         particleMap.put(11, new PDGParticle("e-", 11, 3, 0.0005, -1));
         particleMap.put(-11, new PDGParticle("e+", -11, 2, 0.0005, 1));
         particleMap.put(12, new PDGParticle("nue-", 12, 4, 0.320e-6, 0));
@@ -61,14 +63,7 @@ public class PDGDatabase {
         particleMap.put(-14, new PDGParticle("numu+", -14, 4, 0.320e-6, 0));
         particleMap.put(22, new PDGParticle("gamma", 22, 1, 0.000, 0));
 
-        // geant3 codes used by gemc in MC::Particle for light ions (not PDG codes; PDG entries below)
-        particleMap.put(46, new PDGParticle("TRITON", 46, 46, 2.80943, 1));
-        particleMap.put(47, new PDGParticle("ALPHA",  47, 47, 3.7284,  2));
-        particleMap.put(49, new PDGParticle("HE3",    49, 49, 2.80941, 2));
-                
-        particleMap.put(45, new PDGParticle("d", 45, 45, 1.875612, 1)); // This is not a PDG code.
-
-        //Light mesons
+        // Light mesons
         particleMap.put(211, new PDGParticle("pi+", 211, 8, 0.13957018, 1));
         particleMap.put(-211, new PDGParticle("pi-", -211, 9, 0.13957018, -1));
         particleMap.put(111, new PDGParticle("pi0", 111, 7, 0.134977, 0));
@@ -103,6 +98,7 @@ public class PDGDatabase {
 
         // f0(980) mesons (I=0, J^PC = 0++)
         particleMap.put(9000221, new PDGParticle("f0(980)", 9000221, 0.980, 0));
+
         // f1 axial vector mesons (I=0, J^PC = 1++), neutral only
         particleMap.put(20223, new PDGParticle("f1(1285)", 20223, 1.2819, 0));
         particleMap.put(20333, new PDGParticle("f1(1420)", 20333, 1.4264, 0));
@@ -150,7 +146,6 @@ public class PDGDatabase {
         particleMap.put(100447, new PDGParticle("eta_c(3S)", 100447,  3.750, 0));
 
         // Light baryons
-
         particleMap.put(2212, new PDGParticle("p", 2212, 14, 0.938272046, 1));
         particleMap.put(-2212, new PDGParticle("pbar", -2212, 15, 0.938272046, -1));
         particleMap.put(2112, new PDGParticle("n", 2112, 13, 0.939565379, 0));
@@ -188,18 +183,22 @@ public class PDGDatabase {
         particleMap.put(3334, new PDGParticle("Omega-", 3334, 24, 1.67245, -1));
         particleMap.put(-3334, new PDGParticle("AntiOmega+", -3334, 32, 1.67245, 1));
 
+        // Light nuclei
         particleMap.put(1000010020, new PDGParticle("deuteron", 1000010020, 45, 1.87612, 1));
         particleMap.put(1000010030, new PDGParticle("triton",   1000010030, 46, 2.80943, 1));
         particleMap.put(1000020030, new PDGParticle("He3",      1000020030, 49, 2.80941, 2));
         particleMap.put(1000020040, new PDGParticle("alpha",    1000020040, 47, 3.7284,  2));
+        particleMap.put(1000020060, new PDGParticle("He6",      1000020060, 5.60656, 2));
+        particleMap.put(1000030060, new PDGParticle("Li6",      1000030060, 5.60305, 2));
+        particleMap.put(1000030070, new PDGParticle("Li7",      1000030070, 6.53537, 3));
 
-        //522 deuteron     1000010020    1 100 Baryon      3 1.87612 0.00000e+00 -100 -1 -100 -1   -1   0
-        //523 triton       1000010030    1 100 Baryon      3 2.80943 0.00000e+00 -100 -1 -100 -1   -1   0
-        //524 He3          1000020030    1 100 Baryon      6 2.80941 0.00000e+00 -100 -1 -100 -1   -1   0
-        //525 alpha        1000020040    1 100 Baryon      6 3.7284 0.00000e+00 -100 -1 -100 -1   -1   0
-        //526 He6          1000020060    1 100 Baryon      6 5.60656 0.00000e+00 -100 -1 -100 -1   -1   0
-        //527 Li6          1000030060    1 100 Baryon      9 5.60305 0.00000e+00 -100 -1 -100 -1   -1   0
-        //528 Li7          1000030070    1 100 Baryon      9 6.53537 0.00000e+00 -100 -1 -100 -1   -1   0
+        // Duplicate light nuclei for Geant3 lookup:
+        // WARNING: this relies on G3 codes not clashing with PDG codes, e.g., 45-49 are OK
+        // FIXME: somewhere else relies on faking out PDG code with G3 (not only a separate lookup)
+        particleMap.put(45, new PDGParticle("DEUTERON", 45, 45, 1.875612, 1));
+        particleMap.put(46, new PDGParticle("TRITON",   46, 46, 2.80943, 1));
+        particleMap.put(49, new PDGParticle("HE3",      49, 49, 2.80941, 2));
+        particleMap.put(47, new PDGParticle("ALPHA",    47, 47, 3.7284,  2));
 
         return particleMap;
     }
