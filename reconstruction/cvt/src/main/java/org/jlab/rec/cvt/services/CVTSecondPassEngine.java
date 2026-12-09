@@ -1,6 +1,7 @@
 package org.jlab.rec.cvt.services;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import org.jlab.clas.swimtools.Swim;
 import org.jlab.io.base.DataBank;
@@ -10,6 +11,7 @@ import org.jlab.rec.cvt.Geometry;
 import org.jlab.rec.cvt.banks.RecoBankWriter;
 import org.jlab.rec.cvt.cluster.Cluster;
 import org.jlab.rec.cvt.cross.Cross;
+import org.jlab.rec.cvt.hit.Hit;
 import org.jlab.rec.cvt.track.Seed;
 import org.jlab.rec.cvt.track.Track;
 import org.jlab.utils.groups.IndexedTable;
@@ -29,6 +31,20 @@ public class CVTSecondPassEngine extends CVTEngine {
     }
 
     
+    static void relinkHits(List<Hit> hits, List<Cluster> clusters) {
+        if (hits == null) return;
+        var trackByCluster = new HashMap<Integer, Integer>();
+        if (clusters != null) {
+            for (Cluster cluster : clusters) {
+                trackByCluster.put(cluster.getId(), cluster.getAssociatedTrackID());
+            }
+        }
+        for (Hit hit : hits) {
+            int trackId = trackByCluster.getOrDefault(hit.getAssociatedClusterID(), -1);
+            hit.setAssociatedTrackID(trackId > 0 ? trackId : -1);
+        }
+    }
+
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
@@ -73,6 +89,9 @@ public class CVTSecondPassEngine extends CVTEngine {
                     }
                 }
             }
+            // Restore stable track IDs on hits using their final cluster owners.
+            relinkHits(trackFinder.getSVThits(), trackFinder.getSVTclusters());
+            relinkHits(trackFinder.getBMThits(), trackFinder.getBMTclusters());
             List<DataBank> banks = new ArrayList<>();
             if(trackFinder.getSVThits()!=null) banks.add(RecoBankWriter.fillSVTHitBank(event, trackFinder.getSVThits(), this.getSvtHitBank()));
             if(trackFinder.getBMThits()!=null) banks.add(RecoBankWriter.fillBMTHitBank(event, trackFinder.getBMThits(), this.getBmtHitBank()));
