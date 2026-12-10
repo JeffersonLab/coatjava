@@ -24,8 +24,7 @@ public class Strip {
     private int _Strip;    	//     strip read from daq 
     private double _Edep;      	//     for simulation this corresponds to the energy deposited on the strip, in data it should be an ADC converted value
     private double _Time;           
-    private byte _Status;        //     bit0=good, bit1=bad edep, bit2=bad tim, bit3=dead, bit4=inefficiency HV, bit5=low efficient HV  Hv1 to HV2, bit6=low efficient HV2 to HV3     
-    
+    private byte _Status;        //     bit0=CCDB (0 for good, 1 for bad), bit2=bad time, bit4=inefficiency HV, bit5=low efficient HV  Hv1 to HV2, bit6=low efficient HV2 to HV3      
     private int _LCStrip;	//     strip number taking into account Lorentz angle correction (for MM Z detectors)
     private double _Phi;  	//     for MM Z-detectors, the azimuth angle at the strip midwidth after LC
     private double _PhiErr;

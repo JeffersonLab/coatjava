@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import org.jlab.rec.cvt.Constants;
 import org.jlab.rec.cvt.hit.Hit;
 
 /**
@@ -48,13 +49,17 @@ public class ClusterFinder {
         // with valid hits
         for (Hit hit : hits2) {
 
-            if (hit.getStrip().getStrip() == -1) {
+            if (hit.getStrip().getStrip() == -1)
                 continue;
-            }
+            
+            if(Constants.getInstance().timeCuts && (hit.getStrip().getStatus() & 0b00100) != 0) // bit2 for time range
+                continue;
+            
+            if(Constants.getInstance().bmtHVCuts && (hit.getStrip().getStatus() & 0b10000) != 0) // bit4 for inefficiency HV
+                continue;
 
-            if ((hit.getStrip().getStatus() & 0b11110) != 0) {
+            if ((hit.getStrip().getStatus() & 0b1011) != 0)
                 continue;
-            }
 
             int w = hit.getStrip().getStrip();
             int l = hit.getLayer();
