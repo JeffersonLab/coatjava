@@ -68,7 +68,7 @@ public class RecoBankWriter {
 
             bank.setShort(BST_Hits.clusterID, i, (short) hitlist.get(i).getAssociatedClusterID());
             bank.setShort(BST_Hits.trkID, i, (short) hitlist.get(i).getAssociatedTrackID());
-            bank.setByte(BST_Hits.status, i, (byte) hitlist.get(i).getStrip().getStatus());            
+            bank.setByte(BST_Hits.status, i, hitlist.get(i).getStrip().getStatus());            
         }
         //bank.show();
         return bank;
@@ -220,7 +220,7 @@ public class RecoBankWriter {
 
             bank.setShort(BMT_Hits.clusterID, i, (short) hitlist.get(i).getAssociatedClusterID());
             bank.setShort(BMT_Hits.trkID, i, (short) hitlist.get(i).getAssociatedTrackID());
-            bank.setByte(BMT_Hits.status, i, (byte) hitlist.get(i).getStrip().getStatus());  
+            bank.setByte(BMT_Hits.status, i, hitlist.get(i).getStrip().getStatus());  
         }
         
         return bank;

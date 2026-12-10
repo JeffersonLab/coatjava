@@ -134,10 +134,10 @@ public class HitReader {
                 }
                 // create the strip object for the BMT
                 Strip BmtStrip = new Strip(strip, ADCtoEdep, time);
-                BmtStrip.setStatus(status.getIntValue("status", sector, layer, strip));
+                BmtStrip.setStatus((byte)(1 << status.getIntValue("status", sector, layer, strip)));
                 if(Constants.getInstance().timeCuts) {
                     if(time!=0 && (time<tmin || time>tmax))
-                        BmtStrip.setStatus(2);// calculate the strip parameters for the BMT hit
+                        BmtStrip.setStatus((byte)(2<<1));// calculate the strip parameters for the BMT hit
                 }
                 if(Constants.getInstance().bmtHVCuts) {
                     if(bmtStripVoltage!=null && bmtStripVoltage.hasEntry(sector,layer,0) && 
@@ -148,11 +148,11 @@ public class HitReader {
                         double hv3 = bmtStripVoltageThresh.getDoubleValue("HV3", sector,layer,0); 
                         
                         if(hv<hv1) 
-                            BmtStrip.setStatus(4);
+                            BmtStrip.setStatus((byte)(4<<1));
                         if(hv>=hv1 && hv<hv2) 
-                            BmtStrip.setStatus(5);
+                            BmtStrip.setStatus((byte)(5<<1));
                         if(hv>=hv2 && hv<hv3) 
-                            BmtStrip.setStatus(6);
+                            BmtStrip.setStatus((byte)(6<<1));
                     }
                 }
                 BmtStrip.calcBMTStripParams(sector, layer, swim); // for Z detectors the Lorentz angle shifts the strip measurement; calc_Strip corrects for this effect
@@ -363,7 +363,7 @@ public class HitReader {
                 //    SvtStrip.setStatus(1);
                 //}
                 //get status from ccdb
-                SvtStrip.setStatus(status.getIntValue("status", sector, layer, strip));
+                SvtStrip.setStatus((byte)(1 << status.getIntValue("status", sector, layer, strip)));
                 // create the hit object
                 Hit hit = new Hit(DetectorType.BST, BMTType.UNDEFINED, sector, layer, SvtStrip);
                 hit.setId(id);
