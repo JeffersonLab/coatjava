@@ -135,7 +135,7 @@ public class HitReader {
                 
                 // create the strip object for the BMT
                 Strip BmtStrip = new Strip(strip, ADCtoEdep, time);
-                byte statusBitMask = (byte)status.getIntValue("status", sector, layer, strip);                
+                byte statusBitMask = (byte)(status.getIntValue("status", sector, layer, strip) != 0 ? 1 : 0);                
                 if(time!=0 && (time<tmin || time>tmax))
                     statusBitMask |= 1<<2; // calculate the strip parameters for the BMT hit                                  
                 if(bmtStripVoltage!=null && bmtStripVoltage.hasEntry(sector,layer,0) && 
@@ -360,7 +360,7 @@ public class HitReader {
                 //    SvtStrip.setStatus(1);
                 //}
                 //get status from ccdb
-                SvtStrip.setStatus((byte)status.getIntValue("status", sector, layer, strip));
+                SvtStrip.setStatus((byte)(status.getIntValue("status", sector, layer, strip) != 0 ? 1 : 0));
                 // create the hit object
                 Hit hit = new Hit(DetectorType.BST, BMTType.UNDEFINED, sector, layer, SvtStrip);
                 hit.setId(id);
