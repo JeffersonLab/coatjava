@@ -132,32 +132,29 @@ public class HitReader {
                 if(strip<1) {
                     continue;
                 }
+                
                 // create the strip object for the BMT
                 Strip BmtStrip = new Strip(strip, ADCtoEdep, time);
-                BmtStrip.setStatus(status.getIntValue("status", sector, layer, strip));
-                if(Constants.getInstance().timeCuts) {
-                    if(time!=0 && (time<tmin || time>tmax))
-                        BmtStrip.setStatus(2);// calculate the strip parameters for the BMT hit
+                byte statusBitMask = (byte)(status.getIntValue("status", sector, layer, strip) != 0 ? 1 : 0);                
+                if(time!=0 && (time<tmin || time>tmax))
+                    statusBitMask |= 1<<2; // calculate the strip parameters for the BMT hit                                  
+                if(bmtStripVoltage!=null && bmtStripVoltage.hasEntry(sector,layer,0) && 
+                        bmtStripVoltageThresh!=null && bmtStripVoltageThresh.hasEntry(sector,layer,0)) {
+                    double hv  = bmtStripVoltage.getDoubleValue("HV", sector,layer,0); 
+                    double hv1 = bmtStripVoltageThresh.getDoubleValue("HV1", sector,layer,0); 
+                    double hv2 = bmtStripVoltageThresh.getDoubleValue("HV2", sector,layer,0); 
+                    double hv3 = bmtStripVoltageThresh.getDoubleValue("HV3", sector,layer,0); 
+                    if(hv<hv1) 
+                        statusBitMask |= 1<<4;
+                    if(hv>=hv1 && hv<hv2) 
+                        statusBitMask |= 1<<5;
+                    if(hv>=hv2 && hv<hv3) 
+                        statusBitMask |= 1<<6;
                 }
-                if(Constants.getInstance().bmtHVCuts) {
-                    if(bmtStripVoltage!=null && bmtStripVoltage.hasEntry(sector,layer,0) && 
-                            bmtStripVoltageThresh!=null && bmtStripVoltageThresh.hasEntry(sector,layer,0)) {
-                        double hv  = bmtStripVoltage.getDoubleValue("HV", sector,layer,0); 
-                        double hv1 = bmtStripVoltageThresh.getDoubleValue("HV1", sector,layer,0); 
-                        double hv2 = bmtStripVoltageThresh.getDoubleValue("HV2", sector,layer,0); 
-                        double hv3 = bmtStripVoltageThresh.getDoubleValue("HV3", sector,layer,0); 
-                        
-                        if(hv<hv1) 
-                            BmtStrip.setStatus(4);
-                        if(hv>=hv1 && hv<hv2) 
-                            BmtStrip.setStatus(5);
-                        if(hv>=hv2 && hv<hv3) 
-                            BmtStrip.setStatus(6);
-                    }
-                }
+                BmtStrip.setStatus(statusBitMask);                
                 BmtStrip.calcBMTStripParams(sector, layer, swim); // for Z detectors the Lorentz angle shifts the strip measurement; calc_Strip corrects for this effect
-                // create the hit object for detector type BMT
                 
+                // create the hit object for detector type BMT                
                 Hit hit = new Hit(DetectorType.BMT, BMTGeometry.getDetectorType(layer), sector, layer, BmtStrip);                
                 hit.setId(bankDGTZ.trueIndex(i)+1);
                 if (Constants.getInstance().flagSeeds)
@@ -363,7 +360,7 @@ public class HitReader {
                 //    SvtStrip.setStatus(1);
                 //}
                 //get status from ccdb
-                SvtStrip.setStatus(status.getIntValue("status", sector, layer, strip));
+                SvtStrip.setStatus((byte)(status.getIntValue("status", sector, layer, strip) != 0 ? 1 : 0));
                 // create the hit object
                 Hit hit = new Hit(DetectorType.BST, BMTType.UNDEFINED, sector, layer, SvtStrip);
                 hit.setId(id);
