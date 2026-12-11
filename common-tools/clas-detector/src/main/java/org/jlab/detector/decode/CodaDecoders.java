@@ -3,8 +3,10 @@ package org.jlab.detector.decode;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.jlab.coda.jevio.CompositeData;
 import org.jlab.coda.jevio.DataType;
 import org.jlab.coda.jevio.EvioCompactStructureHandler;
@@ -557,81 +559,16 @@ public class CodaDecoders {
         return entries;
     }
 
-    /**
-     * Decoding MicroMegas Packed Data
-     * @param crate
-     * @param node
-     * @param event
-     * @return
-     */
-    public static List<DetectorDataDgtz> getDataEntries_57641(Integer crate, EvioNode node, EvioDataEvent event){
-        // Micromegas packed data
-        // ----------------------
+    private static final Map<Integer, AtomicLong> MICROMEGAS_WARNINGS =
+            Map.of(57627, new AtomicLong(), 57640, new AtomicLong(), 57641, new AtomicLong());
 
-        ArrayList<DetectorDataDgtz>  entries = new ArrayList<>();
-        if(node.getTag()==57641){
-            try {
-                ByteBuffer     compBuffer = node.getByteData(true);
-                CompositeData  compData = new CompositeData(compBuffer.array(),event.getByteOrder());
-
-                List<DataType> cdatatypes = compData.getTypes();
-                List<Object>   cdataitems = compData.getItems();
-
-                int jdata = 0;  // item counter
-                for( int i = 0 ; i < cdatatypes.size();  ) { // loop over data types
-
-                	Byte SLOT       =  (Byte)cdataitems.get( jdata++ ); i++;
-                	Integer EV_ID   =  (Integer)cdataitems.get( jdata++ ); i++;
-                	Long TIMESTAMP  =  (Long)cdataitems.get( jdata++ ); i++;
-                	Short nChannels =  (Short)cdataitems.get( jdata++ ); i++;
-
-                	for( int ch=0; ch<nChannels; ch++ ) {
-                    	Short CHANNEL = (Short)cdataitems.get( jdata++ ); i++;
-
-                        int nPulses = (Byte)cdataitems.get( jdata++ ); i++;
-                        for(int np = 0; np < nPulses; np++){
-
-                            int firstChannel = (Byte) cdataitems.get( jdata++ ); i++;
-
-                            int nBytes = (Byte)cdataitems.get( jdata++ ); i++;
-
-                            DetectorDataDgtz bank = new DetectorDataDgtz(crate,SLOT.intValue(),CHANNEL.intValue());
-
-                            int nSamples = nBytes*8/12;
-                            short[] samples = new short[ nSamples ];
-
-                            int s;
-                            for( int b=0;b<nBytes;b++ ) {
-                                short data = (short)((byte)cdataitems.get( jdata++ )&0xFF);
-
-                                s = (int)Math.floor( b * 8./12. );
-                                if( b%3 != 1) {
-                                    samples[s] += (short)data;
-                                }
-                                else {
-                                    samples[s] += (data&0x000F)<<8;
-                                    if( s+1 < nSamples ) samples[s+1] += ((data&0x00F0)>>4)<<8;
-                                }
-                            }
-                            i++;
-
-                            ADCData adcData = new ADCData();
-                            adcData.setTimeStamp(TIMESTAMP);
-                            adcData.setPulse(samples);
-                            adcData.setTime(firstChannel);
-                            bank.addADC(adcData);
-                            
-                            entries.add(bank);
-                        }
-                    } // end loop on channels
-                } // end loop on data types
-                return entries;
-
-            } catch (EvioException ex) {
-                Logger.getLogger(CodaEventDecoder.class.getName()).log(Level.SEVERE, null, ex);
-            }
+    private static void logMicromegasBank(int tag, int crate, String message) {
+        long count = MICROMEGAS_WARNINGS.get(tag).incrementAndGet();
+        if ((count & (count - 1)) == 0) {
+            Logger.getLogger(CodaEventDecoder.class.getName()).log(Level.WARNING,
+                    "Micromegas bank {0}, crate {1}: {2} (issue count {3})",
+                    new Object[]{tag, crate, message, count});
         }
-        return entries;
     }
 
     /**
@@ -641,65 +578,70 @@ public class CodaDecoders {
      * @param event
      * @return
      */
-    public static List<DetectorDataDgtz> getDataEntries_57640(Integer crate, EvioNode node, EvioDataEvent event){
-        // Micromegas packed data
-        // ----------------------
+    public static List<DetectorDataDgtz> getDataEntries_57641(Integer crate, EvioNode node, EvioDataEvent event) {
+        return decodePackedMicromegas(crate, node, event, 57641);
+    }
 
-        ArrayList<DetectorDataDgtz>  entries = new ArrayList<>();
-        if(node.getTag()==57640){
-            try {
-                ByteBuffer     compBuffer = node.getByteData(true);
-                CompositeData  compData = new CompositeData(compBuffer.array(),event.getByteOrder());
+    public static List<DetectorDataDgtz> getDataEntries_57640(Integer crate, EvioNode node, EvioDataEvent event) {
+        return decodePackedMicromegas(crate, node, event, 57640);
+    }
 
-                List<DataType> cdatatypes = compData.getTypes();
-                List<Object>   cdataitems = compData.getItems();
-
-                int jdata = 0;  // item counter
-                for( int i = 0 ; i < cdatatypes.size();  ) { // loop over data types
-
-                	Byte CRATE      =  (Byte)cdataitems.get( jdata++ ); i++;
-                	Integer EV_ID   = (Integer)cdataitems.get( jdata++ ); i++;
-                	Long TIMESTAMP  =  (Long)cdataitems.get( jdata++ ); i++;
-                	Short nChannels =  (Short)cdataitems.get( jdata++ ); i++;
-
-                	for( int ch=0; ch<nChannels; ch++ ) {
-
-                    	Short CHANNEL = (Short)cdataitems.get( jdata++ ); i++;
-                    	int nBytes = (Byte)cdataitems.get( jdata++ ); i++;
-
-                    	DetectorDataDgtz bank = new DetectorDataDgtz(crate,CRATE.intValue(),CHANNEL.intValue());
-
-                    	int nSamples = nBytes*8/12;
-                    	short[] samples = new short[ nSamples ];
-
-                    	int s;
-                    	for( int b=0;b<nBytes;b++ ) {
-                    		short data = (short)((byte)cdataitems.get( jdata++ )&0xFF);
-
-                    		s = (int)Math.floor( b * 8./12. );
-                    		if( b%3 != 1) {
-                    			samples[s] += (short)data;
-                    		}
-                    		else {
-                    			samples[s] += (data&0x000F)<<8;
-                    			if( s+1 < nSamples ) samples[s+1] += ((data&0x00F0)>>4)<<8;
-                    		}
-
-                    	}
-                    	i++;
-
-                      ADCData adcData = new ADCData();
-                      adcData.setTimeStamp(TIMESTAMP);
-                      adcData.setPulse(samples);
-                      bank.addADC(adcData);
-                      entries.add(bank);
-                	} // end loop on channels
-                } // end loop on data types
-                return entries;
-
-            } catch (EvioException ex) {
-                Logger.getLogger(CodaEventDecoder.class.getName()).log(Level.SEVERE, null, ex);
+    private static List<DetectorDataDgtz> decodePackedMicromegas(
+            int crate, EvioNode node, EvioDataEvent event, int tag) {
+        var entries = new ArrayList<DetectorDataDgtz>();
+        if (node.getTag() != tag) return entries;
+        boolean multiplePulses = tag == 57641;
+        try {
+            ByteBuffer buffer = node.getByteData(true);
+            List<Object> items = new CompositeData(buffer.array(), event.getByteOrder()).getItems();
+            int position = 0;
+            while (position < items.size()) {
+                int slot = (Byte) items.get(position++);
+                position++; // Event ID
+                long timestamp = (Long) items.get(position++);
+                int channels = Short.toUnsignedInt((Short) items.get(position++));
+                for (int ch = 0; ch < channels; ch++) {
+                    int channel = (Short) items.get(position++);
+                    int pulses = multiplePulses ? Byte.toUnsignedInt((Byte) items.get(position++)) : 1;
+                    for (int p = 0; p < pulses; p++) {
+                        int firstSample = multiplePulses ? (Byte) items.get(position++) : 0;
+                        int bytes = Byte.toUnsignedInt((Byte) items.get(position++));
+                        if (bytes > items.size() - position) {
+                            logMicromegasBank(tag, crate, "truncated pulse at slot " + slot + ", channel " + channel);
+                            return entries;
+                        }
+                        if (bytes < 2 || bytes % 3 == 1) {
+                            // Skip a malformed pulse with a declared payload boundary.
+                            for (int b = 0; b < bytes; b++) {
+                                Byte.class.cast(items.get(position++));
+                            }
+                            logMicromegasBank(tag, crate, "invalid packed length " + bytes
+                                    + " at slot " + slot + ", channel " + channel);
+                            continue;
+                        }
+                        short[] samples = new short[bytes * 2 / 3];
+                        int end = position + bytes;
+                        for (int sample = 0; position < end;) {
+                            int low = Byte.toUnsignedInt((Byte) items.get(position++));
+                            int high = Byte.toUnsignedInt((Byte) items.get(position++));
+                            samples[sample++] = (short) (low | ((high & 0x0F) << 8));
+                            if (position < end) {
+                                int secondLow = Byte.toUnsignedInt((Byte) items.get(position++));
+                                samples[sample++] = (short) (secondLow | ((high & 0xF0) << 4));
+                            }
+                        }
+                        ADCData adc = new ADCData();
+                        adc.setTimeStamp(timestamp);
+                        adc.setPulse(samples);
+                        if (multiplePulses) adc.setTime(firstSample);
+                        var data = new DetectorDataDgtz(crate, slot, channel);
+                        data.addADC(adc);
+                        entries.add(data);
+                    }
+                }
             }
+        } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
+            logMicromegasBank(tag, crate, "invalid packed payload: " + ex.getMessage());
         }
         return entries;
     }
@@ -717,15 +659,14 @@ public class CodaDecoders {
                 List<DataType> cdatatypes = compData.getTypes();
                 List<Object>   cdataitems = compData.getItems();
 
-                if(cdatatypes.get(3) != DataType.NVALUE){
-                    System.err.println("[EvioRawDataSource] ** error ** corrupted "
-                    + " bank. tag = " + node.getTag() + " num = " + node.getNum());
-                    return null;
+                if (cdatatypes.size() <= 3 || cdatatypes.get(3) != DataType.NVALUE) {
+                    logMicromegasBank(57627, crate, "invalid bank header");
+                    return entries;
                 }
 
                 int position = 0;
 
-                while(position<cdatatypes.size()-4){
+                while(position<cdataitems.size()){
                     Byte    slot = (Byte)     cdataitems.get(position+0);
                     //Integer trig = (Integer)  cdataitems.get(position+1);
                     Long    time = (Long)     cdataitems.get(position+2);
@@ -737,6 +678,17 @@ public class CodaDecoders {
 
                         Short channel   = (Short) cdataitems.get(position);
                         Integer length = (Integer) cdataitems.get(position+1);
+                        if (length <= 0) {
+                            logMicromegasBank(57627, crate, "invalid sample count " + length);
+                            if (length < 0) return entries;
+                            position += 2;
+                            counter++;
+                            continue;
+                        }
+                        if (length > cdataitems.size() - position - 2) {
+                            logMicromegasBank(57627, crate, "truncated unpacked pulse");
+                            return entries;
+                        }
                         DetectorDataDgtz bank = new DetectorDataDgtz(crate,slot.intValue(),channel.intValue());
 
                         short[] shortbuffer = new short[length];
@@ -756,8 +708,8 @@ public class CodaDecoders {
                 }
                 return entries;
 
-            } catch (EvioException ex) {
-                Logger.getLogger(CodaEventDecoder.class.getName()).log(Level.SEVERE, null, ex);
+            } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
+                logMicromegasBank(57627, crate, "invalid payload: " + ex.getMessage());
             }
         }
         return entries;

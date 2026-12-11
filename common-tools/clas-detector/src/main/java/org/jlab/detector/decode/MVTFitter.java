@@ -26,6 +26,9 @@ public class MVTFitter {
 	 * @param timeStamp : timing informations (used to make fine corrections)
 	 */
     public void fit(short adcOffset, double fineTimeStampResolution, double samplingTime, short[] pulseArray, long timeStamp, int sparseSample) {
+    if (pulseArray == null || pulseArray.length == 0) {
+        throw new IllegalArgumentException("Micromegas pulse must contain at least one sample");
+    }
     pulseCorrection(adcOffset, samplingTime, pulseArray, sparseSample);
 		fitParabolic(samplingTime);
 		fineTimeStampCorrection(timeStamp, fineTimeStampResolution);
