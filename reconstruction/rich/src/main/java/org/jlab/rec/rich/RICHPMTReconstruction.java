@@ -2,7 +2,9 @@ package org.jlab.rec.rich;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.evio.EvioDataBank;
@@ -177,16 +179,17 @@ public class RICHPMTReconstruction {
         int debugMode = 0;
         if(debugMode>=2) System.out.println("Getting raw edges from RICH:tdc bank");
 
-	List<List<Integer>> hits = new ArrayList<>();
-
-
         if(!event.hasBank("RICH::tdc") && event.hasBank("RICH::calib")) {
+            Map<Integer,Integer> hits = new LinkedHashMap<>();
             DataBank calib = event.getBank("RICH::calib");
-            int rows = calib.rows();
+            for(int i=0; i<calib.rows(); i++) {
+                int hindex = calib.getShort("hindex", i);
+                if(!hits.containsKey(hindex)) hits.put(hindex, i);
+            }
 
-            DataBank tdc = event.createBank("RICH::tdc", 2*rows);
+            DataBank tdc = event.createBank("RICH::tdc", 2*hits.size());
 
-            for(int i=0; i<rows; i++) {
+            for(int i : hits.values()) {
 
                 int sector = calib.getByte( "sector", i);
                 int pmt    = calib.getShort("pmt", i);
@@ -196,24 +199,13 @@ public class RICHPMTReconstruction {
                 int tdc1   = (int) calib.getFloat("rawtime", i);
                 int tdc0   = tdc1 + calib.getShort("duration", i);
 
-		List<Integer> signal = new ArrayList<>();
-		signal.add(sector);
-		signal.add(layer);
-		signal.add(channel);
-		
-		if ( !hits.contains(signal) ) {
-		
-		    for(int iedge=1; iedge>=0; iedge--) {
-			tdc.setByte("sector", i*2+iedge, (byte) sector);
-			tdc.setByte("layer",  i*2+iedge, (byte) layer);
-			tdc.setShort("component", i*2+iedge, (short) channel);
-			tdc.setByte("order", i*2+iedge, (byte) iedge);
-			tdc.setInt("TDC", i*2+iedge, iedge==0 ? tdc0 : tdc1);
-		    }
-
-		    hits.add(signal);
-		}
-
+                for(int iedge=1; iedge>=0; iedge--) {
+                    tdc.setByte("sector", i*2+iedge, (byte) sector);
+                    tdc.setByte("layer",  i*2+iedge, (byte) layer);
+                    tdc.setShort("component", i*2+iedge, (short) channel);
+                    tdc.setByte("order", i*2+iedge, (byte) iedge);
+                    tdc.setInt("TDC", i*2+iedge, iedge==0 ? tdc0 : tdc1);
+                }
             }
             event.appendBank(tdc);
         }
