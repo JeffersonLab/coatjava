@@ -58,7 +58,7 @@ public class CVTReconstruction {
             CVThits.add((ArrayList<Hit>) SVThits);
         }
         List<Hit> BMThits = hitRead.getBMTHits();
-        if(BMThits == null || BMThits.size()>BMTConstants.MAXBMTHITS) {
+        if(BMThits == null || usableHits(BMThits)>BMTConstants.MAXBMTHITS) {
             CVThits.add(new ArrayList<>());
         }
         else {
@@ -205,4 +205,16 @@ public class CVTReconstruction {
 
 
     
+
+    /**
+     * Number of hits that pass the cluster finder's status cuts. Hits the
+     * cluster finder would reject are not counted against the BMT hit limit.
+     */
+    static int usableHits(List<Hit> hits) {
+        int n = 0;
+        for (Hit h : hits) {
+            if (ClusterFinder.passesStatusCuts(h)) n++;
+        }
+        return n;
+    }
 }
