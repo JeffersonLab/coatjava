@@ -599,6 +599,25 @@
       ]
   },
   {
+      "name": "HEL::decodermini",
+      "group": 22000,
+      "item":  15,
+      "info": "Helicity decoder board data - mini",
+      "entries":[
+          {"name":"timestamp", "type":"L", "info":"timestamp (4ns)"},
+          {"name":"helicity",  "type":"B", "info":"helicity signal"},
+          {"name":"pair",      "type":"B", "info":"pair sync signal"},
+          {"name":"pattern",   "type":"B", "info":"pattern sync signal"},
+          {"name":"polarity",  "type":"B", "info":"polarity relative to pattern start"},
+          {"name":"phase",     "type":"B", "info":"phase within pattern"},
+          {"name":"seed",      "type":"I", "info":"helicity seed"},
+          {"name":"tStart",    "type":"I", "info":"time of trigger since start of T_STABLE (8 ns)"},
+          {"name":"tEnd",      "type":"I", "info":"time of trigger since end of T_STABLE (8 ns)"},
+          {"name":"tStable",   "type":"I", "info":"time duration of last complete T_STABLE period (8 ns)"},
+          {"name":"tSettle",   "type":"I", "info":"time duration of last complete T_SETTLE period (8 ns)"}
+      ]
+  },
+  {
     "name" : "BAND::adc",
     "group": 22100,
     "item" : 11,
