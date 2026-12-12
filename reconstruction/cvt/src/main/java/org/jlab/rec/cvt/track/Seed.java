@@ -743,7 +743,7 @@ public class Seed implements Comparable<Seed>{
                 if(c.getDetector()==DetectorType.BST) {
                     l = c.getRegion();
                 } else {
-                    l = c.getCluster1().getLayer();
+                    l = c.getCluster1().getLayer() + 3;
                 }
                 crossIds[l-1]=c.getId();
             }
