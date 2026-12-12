@@ -1,10 +1,13 @@
 package org.jlab.rec.cvt.track;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jlab.detector.base.DetectorType;
 import org.jlab.geom.prim.Point3D;
 import org.jlab.geom.prim.Vector3D;
@@ -25,6 +28,8 @@ import org.jlab.rec.cvt.trajectory.Helix;
  *
  */
 public class Seed implements Comparable<Seed>{
+
+    private static final int MIN_INDEXED_NEIGHBORHOOD = 64;
 
 
     private int id;
@@ -483,17 +488,19 @@ public class Seed implements Comparable<Seed>{
 //        if(nc >1) return true;
 //        else      return false;
 //    }
-    public boolean overlapWithUsingClusters(Seed o) {
-        boolean ov = false;
-        for(Cluster c : this._Clusters) {
-           for(Cluster co : o._Clusters) {
-               if(c.getDetector()==co.getDetector() && c.getLayer()==co.getLayer() && c.getId()==co.getId()) 
-                   ov = true;
-           }
-       }
-       return ov; 
+    public boolean overlapWithUsingClusters(Seed other) {
+        for (Cluster cluster : this._Clusters) {
+            for (Cluster candidate : other._Clusters) {
+                if (cluster.getDetector() == candidate.getDetector()
+                        && cluster.getLayer() == candidate.getLayer()
+                        && cluster.getId() == candidate.getId()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
-    
+
     public static void flagMCSeeds(List<Seed> seeds, int totTruthHits) {
         int hitcnt = 0;
         int mchitcnt = 0; 
@@ -534,12 +541,16 @@ public class Seed implements Comparable<Seed>{
             return null;
         List<Seed> ovlrem = new ArrayList<>();
         ovlrem.addAll(seeds);
-        while(ovlrem.size()!=getOverlapRemovedSeeds1Pass(ovlrem).size()) {
-            ovlrem = getOverlapRemovedSeeds1Pass(ovlrem);
+        while (true) {
+            List<Seed> next = getOverlapRemovedSeeds1Pass(ovlrem);
+            if (next.size() == ovlrem.size()) break;
+            ovlrem = next;
         }
-        
-        while(ovlrem.size()!=appendSeedList(seeds, ovlrem).size() ){
-            ovlrem = appendSeedList(seeds, ovlrem);
+
+        while (true) {
+            List<Seed> next = appendSeedList(seeds, ovlrem);
+            if (next.size() == ovlrem.size()) break;
+            ovlrem = next;
         }
         
         return ovlrem;
@@ -565,62 +576,47 @@ public class Seed implements Comparable<Seed>{
         }
     }
     
-    public static List<Seed> getOverlapRemovedSeeds1Pass(List<Seed> seeds) { 
-        if(seeds==null)
-            return null;
-        List<Seed> goodseeds = new ArrayList<>();    
-        List<Seed> selectedSeeds =  null;
+    public static List<Seed> getOverlapRemovedSeeds1Pass(List<Seed> seeds) {
+        return getOverlapRemovedSeeds1Pass(seeds, true);
+    }
+
+    static List<Seed> getOverlapRemovedSeeds1Pass(List<Seed> seeds, boolean useIndex) {
+        if (seeds == null) return null;
+
+        int largestNeighborhood = 0;
         for (int i = 0; i < seeds.size(); i++) {
-            
-            Seed t1 = seeds.get(i);
-            selectedSeeds =  new ArrayList<>();
-            for(int j=0; j<seeds.size(); j++ ) {
-                Seed t2 = seeds.get(j);
-                if(i!=j && t1.overlapWithUsingClusters(t2)) {
-                    selectedSeeds.add(t2);
+            Seed seed = seeds.get(i);
+            List<Seed> neighbors = new ArrayList<>();
+            for (int j = 0; j < seeds.size(); j++) {
+                if (i != j && seed.overlapWithUsingClusters(seeds.get(j))) {
+                    neighbors.add(seeds.get(j));
                 }
             }
-            
-            t1.setOverlappingSeed(selectedSeeds);
-            //System.out.println(t1.getOverlappingSeeds().size()+") Check for seed ovrl "+t1.toString());
-            //for(Seed s : t1.getOverlappingSeeds()) {
-            //    System.out.println("ovl has seed "+s.toString());
-            //}
+            seed.setOverlappingSeed(neighbors);
+            largestNeighborhood = Math.max(largestNeighborhood, neighbors.size() + 1);
         }
-        //seeds.removeAll(seeds);
-        //seeds.addAll(overlappingSeeds);
-        selectedSeeds =  new ArrayList<>();
-        //Get the best seeds from each list
-       
+
+        CompleteOverlapIndex index = useIndex && largestNeighborhood >= MIN_INDEXED_NEIGHBORHOOD
+                ? new CompleteOverlapIndex(seeds) : null;
         Map<Double, Seed> seedMap = new HashMap<>();
-        for (Seed s : seeds) {
-            
-            List<Seed> oSeeds  =  new ArrayList<>();
-            //System.out.println(" seed "+s.toString());
-            //for(int o = 0; o< s.getOverlappingSeeds().size(); o++) { 
-            //    System.out.println("has ov seed "+s.getOverlappingSeeds().get(o).toString());
-                
-            //}
-            oSeeds.add(s);
-            oSeeds.addAll(s.getOverlappingSeeds());
-            //remove complete overlaps
-            removeCompleteOverlaps(oSeeds); 
-            //get best seed
-            setSortingMethod(oSeeds, 0);
-            Collections.sort(oSeeds);  
-            
-            if(seedMap.containsKey(oSeeds.get(0).getChi2())) {
-                seedMap.replace(oSeeds.get(0).getChi2(), oSeeds.get(0));
+        for (Seed seed : seeds) {
+            List<Seed> neighborhood = new ArrayList<>();
+            neighborhood.add(seed);
+            neighborhood.addAll(seed.getOverlappingSeeds());
+            if (index != null && index.hasUniqueSeeds() && neighborhood.size() >= MIN_INDEXED_NEIGHBORHOOD) {
+                index.removeFrom(neighborhood);
             } else {
-                seedMap.put(oSeeds.get(0).getChi2(), oSeeds.get(0));
+                removeCompleteOverlaps(neighborhood);
             }
-            
+            setSortingMethod(neighborhood, 0);
+            Collections.sort(neighborhood);
+            Seed best = neighborhood.get(0);
+            seedMap.put(best.getChi2(), best);
         }
-        
-        goodseeds.addAll(new ArrayList<>(seedMap.values()));
-        return goodseeds;
+
+        return new ArrayList<>(seedMap.values());
     }
-    
+
     @Override
     public String toString() {
         String str ="";
@@ -645,38 +641,90 @@ public class Seed implements Comparable<Seed>{
             
         }
     }
-    private static void removeCompleteOverlaps(List<Seed> oSeeds) {
-        //setSortingMethod(oSeeds, 1);
-        Collections.sort(oSeeds);
-        List<Seed> oSeedsSubset = new ArrayList<>();
-        for(int i =0; i< oSeeds.size(); i++) {
-            Seed seed1 = oSeeds.get(i);
-            for(int j =i; j< oSeeds.size(); j++) {
-                if(j==i) continue;
-                Seed seed2 = oSeeds.get(j);
-                Seed subseed = subSet(seed1, seed2);
-                if(subseed!=null) {
-                    Seed seed_1 = null; 
-                    Seed seed_2 = null;
-                    if(subseed._Crosses.size()==seed2._Crosses.size()) {
-                        seed_2 = seed2;
-                        seed_1 = seed1;
-                    } else {
-                        seed_2 = seed1;
-                        seed_1 = seed2;
-                    }
-                    //if the chi2/ndf diff consistent keep the larger seed
-                    if((seed_1.getChi2()/seed_1.getNDF())/(seed_2.getChi2()/seed_2.getNDF()) < 1.0*(seed_1.getCrosses().size()-seed_2.getCrosses().size())) {
-                        oSeedsSubset.add(seed_2); 
-                    } else {
-                        oSeedsSubset.add(seed_1); 
-                    }
-                } 
+    private static void removeCompleteOverlaps(List<Seed> neighborhood) {
+        Collections.sort(neighborhood);
+        List<Seed> rejected = new ArrayList<>();
+        for (int i = 0; i < neighborhood.size(); i++) {
+            Seed first = neighborhood.get(i);
+            for (int j = i + 1; j < neighborhood.size(); j++) {
+                Seed second = neighborhood.get(j);
+                if (subSet(first, second) != null) {
+                    rejected.add(rejectedSeed(first, second));
+                }
             }
         }
-        oSeeds.removeAll(oSeedsSubset);
+        neighborhood.removeAll(rejected);
     }
-    
+
+    private static Seed rejectedSeed(Seed first, Seed second) {
+        Seed larger = first;
+        Seed smaller = second;
+        if (second._Crosses.size() > first._Crosses.size()) {
+            larger = second;
+            smaller = first;
+        }
+        double ratio = (larger.getChi2() / larger.getNDF()) / (smaller.getChi2() / smaller.getNDF());
+        return ratio < larger._Crosses.size() - smaller._Crosses.size() ? smaller : larger;
+    }
+
+    /**
+     * Cache complete overlaps once per pass. Each neighborhood still uses its
+     * original stable sort to decide the order of tied seeds.
+     */
+    private static final class CompleteOverlapIndex {
+        private final List<Seed> seeds;
+        private final Map<Seed, Integer> position = new IdentityHashMap<>();
+        private final BitSet[] related;
+
+        CompleteOverlapIndex(List<Seed> seeds) {
+            this.seeds = seeds;
+            int size = seeds.size();
+            for (int i = 0; i < size; i++) {
+                position.put(seeds.get(i), i);
+            }
+            // A BitSet identifies each seed once. Repeated objects use the original loop.
+            related = hasUniqueSeeds() ? new BitSet[size] : null;
+            if (related == null) return;
+
+            for (int i = 0; i < size; i++) {
+                related[i] = new BitSet();
+                Seed first = seeds.get(i);
+                if (first.getKey() == null) continue;
+                for (int j = 0; j < i; j++) {
+                    if (subSet(first, seeds.get(j)) != null) {
+                        related[i].set(j);
+                        related[j].set(i);
+                    }
+                }
+            }
+        }
+
+        boolean hasUniqueSeeds() {
+            return position.size() == seeds.size();
+        }
+
+        void removeFrom(List<Seed> neighborhood) {
+            Collections.sort(neighborhood);
+            BitSet remaining = new BitSet(seeds.size());
+            BitSet eligible = new BitSet(seeds.size());
+            Set<Seed> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (Seed seed : neighborhood) {
+                remaining.set(position.get(seed));
+            }
+            for (Seed first : neighborhood) {
+                int i = position.get(first);
+                remaining.clear(i);
+                eligible.clear();
+                eligible.or(related[i]);
+                eligible.and(remaining);
+                for (int j = eligible.nextSetBit(0); j >= 0; j = eligible.nextSetBit(j + 1)) {
+                    rejected.add(rejectedSeed(first, seeds.get(j)));
+                }
+            }
+            neighborhood.removeAll(rejected);
+        }
+    }
+
     private static Seed subSet(Seed seeda, Seed seedb) {
         Seed seed1 = null; 
         Seed seed2 = null;
