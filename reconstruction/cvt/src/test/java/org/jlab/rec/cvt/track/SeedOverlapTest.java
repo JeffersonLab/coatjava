@@ -13,7 +13,9 @@ import org.jlab.rec.cvt.hit.Hit;
 import org.jlab.rec.cvt.hit.Strip;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 public class SeedOverlapTest {
     @Test
@@ -40,6 +42,23 @@ public class SeedOverlapTest {
 
         seeds.add(duplicate);
         checkSameSelection(seeds);
+    }
+
+    @Test
+    public void disjointSeedReturnsAfterMultiplePrunePasses() {
+        Cross left = cross(1, 1);
+        Cross right = cross(2, 2);
+        Seed first = seed(4, 1, left, cross(4, 4));
+        Seed bridge = seed(4, 2, left, right);
+        Seed last = seed(4, 3, right, cross(3, 3));
+        assertTrue(first.overlapWithUsingClusters(bridge));
+        assertTrue(bridge.overlapWithUsingClusters(last));
+        assertFalse(first.overlapWithUsingClusters(last));
+
+        List<Seed> seeds = new ArrayList<>(List.of(first, bridge, last));
+        Seed.removeOverlappingSeeds(seeds);
+        assertEquals(List.of(last, first), seeds);
+        assertEquals(-99999, bridge.getId());
     }
 
     private static void checkSameSelection(List<Seed> seeds) {
