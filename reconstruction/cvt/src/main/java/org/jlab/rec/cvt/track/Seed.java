@@ -488,17 +488,19 @@ public class Seed implements Comparable<Seed>{
 //        if(nc >1) return true;
 //        else      return false;
 //    }
-    public boolean overlapWithUsingClusters(Seed o) {
-        boolean ov = false;
-        for(Cluster c : this._Clusters) {
-           for(Cluster co : o._Clusters) {
-               if(c.getDetector()==co.getDetector() && c.getLayer()==co.getLayer() && c.getId()==co.getId()) 
-                   ov = true;
-           }
-       }
-       return ov; 
+    public boolean overlapWithUsingClusters(Seed other) {
+        for (Cluster cluster : this._Clusters) {
+            for (Cluster candidate : other._Clusters) {
+                if (cluster.getDetector() == candidate.getDetector()
+                        && cluster.getLayer() == candidate.getLayer()
+                        && cluster.getId() == candidate.getId()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
-    
+
     public static void flagMCSeeds(List<Seed> seeds, int totTruthHits) {
         int hitcnt = 0;
         int mchitcnt = 0; 
@@ -539,12 +541,16 @@ public class Seed implements Comparable<Seed>{
             return null;
         List<Seed> ovlrem = new ArrayList<>();
         ovlrem.addAll(seeds);
-        while(ovlrem.size()!=getOverlapRemovedSeeds1Pass(ovlrem).size()) {
-            ovlrem = getOverlapRemovedSeeds1Pass(ovlrem);
+        while (true) {
+            List<Seed> next = getOverlapRemovedSeeds1Pass(ovlrem);
+            if (next.size() == ovlrem.size()) break;
+            ovlrem = next;
         }
-        
-        while(ovlrem.size()!=appendSeedList(seeds, ovlrem).size() ){
-            ovlrem = appendSeedList(seeds, ovlrem);
+
+        while (true) {
+            List<Seed> next = appendSeedList(seeds, ovlrem);
+            if (next.size() == ovlrem.size()) break;
+            ovlrem = next;
         }
         
         return ovlrem;
