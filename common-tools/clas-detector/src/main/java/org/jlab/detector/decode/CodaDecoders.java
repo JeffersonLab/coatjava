@@ -649,7 +649,7 @@ public class CodaDecoders {
                     }
                 }
             }
-        } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
+        } catch (EvioException | IndexOutOfBoundsException | ClassCastException | NullPointerException ex) {
             logMicromegasBank(tag, crate, "invalid packed payload: " + ex, ex);
         }
         return entries;
@@ -717,7 +717,7 @@ public class CodaDecoders {
                 }
                 return entries;
 
-            } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
+            } catch (EvioException | IndexOutOfBoundsException | ClassCastException | NullPointerException ex) {
                 logMicromegasBank(57627, crate, "invalid payload: " + ex, ex);
             }
         }

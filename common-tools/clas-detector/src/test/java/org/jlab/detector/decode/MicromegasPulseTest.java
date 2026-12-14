@@ -1,6 +1,8 @@
 package org.jlab.detector.decode;
 
+import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -27,13 +29,25 @@ public class MicromegasPulseTest {
     }
 
     private static List<DetectorDataDgtz> decode(int tag, String format, CompositeData.Data data, int crate) throws Exception {
+        return decode(tag, eventBytes(tag, format, data), crate);
+    }
+
+    private static byte[] eventBytes(int tag, String format, CompositeData.Data data) throws Exception {
         var builder = new CompactEventBuilder(4096, ByteOrder.BIG_ENDIAN, true);
         builder.openBank(1, 0, DataType.BANK);
         builder.openBank(45, 0, DataType.BANK);
         builder.openBank(tag, 0, DataType.COMPOSITE);
         builder.addCompositeData(new CompositeData[]{new CompositeData(format, data)});
         builder.closeAll();
-        var event = new EvioDataEvent(builder.getBuffer());
+        var buffer = builder.getBuffer();
+        var bytes = new byte[buffer.limit()];
+        buffer.position(0);
+        buffer.get(bytes);
+        return bytes;
+    }
+
+    private static List<DetectorDataDgtz> decode(int tag, byte[] bytes, int crate) throws Exception {
+        var event = new EvioDataEvent(ByteBuffer.wrap(bytes));
         var node = event.getStructureHandler().searchStructure(tag, 0).get(0);
         switch (tag) {
             case 57640: return CodaDecoders.getDataEntries_57640(crate, node, event);
@@ -160,6 +174,64 @@ public class MicromegasPulseTest {
         } finally {
             logger.removeHandler(handler);
         }
+    }
+
+    @Test
+    public void corruptFormatStringIsLoggedNotThrown() throws Exception {
+        var records = new ArrayList<LogRecord>();
+        var handler = new Handler() {
+            @Override public void publish(LogRecord record) { records.add(record); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        var logger = Logger.getLogger(CodaEventDecoder.class.getName());
+        logger.addHandler(handler);
+        try {
+            var packed = new CompositeData.Data();
+            header(packed, 1);
+            packed.addUshort((short) 1);
+            packed.addm((byte) 3);
+            packed.addUchar(new byte[]{0x23, (byte) 0xa1, (byte) 0xbc});
+            var unpacked = new CompositeData.Data();
+            unpacked.addUchar((byte) 1);
+            unpacked.addUint(3);
+            unpacked.addUlong(8L);
+            unpacked.addN(1);
+            unpacked.addUshort((short) 1);
+            unpacked.addN(2);
+            unpacked.addUshort(new short[]{0x123, 0xabc});
+            Object[][] cases = {
+                {57640, "c,i,l,n(s,mc)", packed, 10201},
+                {57627, "c,i,l,N(s,Ns)", unpacked, 10202},
+            };
+            for (Object[] c : cases) {
+                int tag = (Integer) c[0];
+                String format = (String) c[1];
+                byte[] bytes = eventBytes(tag, format, (CompositeData.Data) c[2]);
+                // The format string travels inside the bank. Change its first type from c (char) to a
+                // (string): jevio then returns a null item, which the decoder used to dereference.
+                int at = indexOf(bytes, format.getBytes(StandardCharsets.US_ASCII));
+                assertTrue(at >= 0);
+                bytes[at] = 'a';
+                int before = records.size();
+                assertTrue(decode(tag, bytes, (Integer) c[3]).isEmpty());
+                assertEquals(before + 1, records.size());
+                LogRecord record = records.get(before);
+                assertEquals(Level.SEVERE, record.getLevel());
+                assertTrue(record.getThrown() instanceof NullPointerException);
+            }
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
+
+    private static int indexOf(byte[] bytes, byte[] pattern) {
+        outer:
+        for (int i = 0; i + pattern.length <= bytes.length; i++) {
+            for (int j = 0; j < pattern.length; j++) if (bytes[i + j] != pattern[j]) continue outer;
+            return i;
+        }
+        return -1;
     }
 
     @Test(expected = IllegalArgumentException.class)
