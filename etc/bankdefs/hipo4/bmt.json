@@ -15,7 +15,7 @@
         {"name":"trkingStat",     "type":"B", "info":"tracking status"},
         {"name":"clusterID",      "type":"S", "info":"associated cluster ID"},
         {"name":"trkID",          "type":"S", "info":"associated track ID"},
-        {"name":"status",         "type":"B", "info":"status (0=good)"}
+        {"name":"status",         "type":"B", "info":"status; bit0=CCDB (0 for good, others for bad), bit2=bad time (veto a hit with timeCuts on), bit4=inefficiency HV (veto a hit with bmtHVCuts on), bit5=low efficient HV  Hv1 to HV2, bit6=low efficient HV2 to HV3"}
         ]
   },
   {

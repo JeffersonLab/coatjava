@@ -349,7 +349,7 @@ public class CodaEventDecoder {
                     int count    = DataUtils.getInteger(intData[i_data_offset+9], 8, 11);
                     data = new HelicityDecoderData((byte) helicity, (byte) pair, (byte) pattern);
                     data.setTimestamp(timeStamp);
-                    data.setHelicitySeed(intData[i_data_offset]);
+                    data.setHelicitySeed(intData[i_data_offset]&0x3fffffff);
                     data.setNTStableRisingEdge(intData[i_data_offset+1]);
                     data.setNTStableFallingEdge(intData[i_data_offset+2]);
                     data.setNPattern(intData[i_data_offset+3]);

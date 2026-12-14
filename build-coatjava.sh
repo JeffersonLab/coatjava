@@ -223,7 +223,12 @@ notify_retrieval() {
 # update an LFS submodule
 download_lfs() {
   cd $src_dir > /dev/null
-  git submodule update --init $1
+  if [ "$#" -gt 1 ]; then
+    GIT_LFS_SKIP_SMUDGE=1 git submodule update --init $1
+    for x in "${@:2}"; do $(cd $1 && git lfs pull --include $x); done
+  else
+    git submodule update --init $1
+  fi
   cd - > /dev/null
 }
 
@@ -266,7 +271,10 @@ if $auxDownloadMaps; then
   case $auxRetrieval in
     lfs)
       notify_retrieval 'field maps' 'lfs'
-      download_lfs etc/data/magfield
+      download_lfs etc/data/magfield \
+          Symm_solenoid_r601_phi1_z1201_13June2018.dat \
+          Symm_torus_r2501_phi16_z251_24Apr2018.dat \
+          Full_torus_r251_phi181_z251_25Jan2021.dat
       ;;
     cvmfs|https)
       webDir=https://clasweb.jlab.org/clas12offline/magfield
@@ -355,10 +363,6 @@ cp -r libexec $prefix_dir/
 which python3 >& /dev/null && python=python3 || python=python
 $python etc/bankdefs/util/bankSplit.py $prefix_dir/etc/bankdefs/hipo4 || exit 1
 
-# use maven to copy a CLARA jar to a separate directory:
-mvn org.apache.maven.plugins:maven-dependency-plugin:3.10.0:copy \
-     -Dartifact=org.jlab.coda:jclara:4.3:jar -DoutputDirectory=$prefix_dir/lib/utils -DstripVersion=false
-
 # build (and test)
 unset CLAS12DIR
 if $runUnitTests; then
@@ -382,27 +386,23 @@ fi
 # - seem to break thread safety of `mvn install`, i.e., we'd need to run `mvn package` first, then `mvn install`
 # - we just want copy the produced JAR files to a final installation directory, so the following bash code gets the job done without drama
 install_jars() {
-  src=$(dirname $1)
+  src=$1
   dest=$2
   [ $# -ge 3 ] && filter="$3" || filter='*.jar'
-  if [ -d $src/target ]; then
-    for f in $(find $src/target -name $filter); do
+  if [ -d $src ]; then
+    for f in $(find $src -name $filter); do
       mkdir -p $dest
       cp $f $dest/
     done
   fi
 }
 for pom in $(find reconstruction -name pom.xml); do
-  install_jars $pom $prefix_dir/lib/services
+  install_jars $(dirname $pom)/target $prefix_dir/lib/services
 done
-for pom in $(find common-tools -name pom.xml); do
-  if [[ "$pom" =~ coat-libs ]]; then
-    install_jars $pom $prefix_dir/lib/clas 'coat-libs-*.jar'
-  # else # FIXME, consumers may be need these after https://github.com/JeffersonLab/coatjava/pull/632 ; alternatively add needed deps to `coat-libs`
-  #   install_jars $pom $prefix_dir/lib/services
-  fi
-done
-
+install_jars common-tools/copycat/djl/target/lib         $prefix_dir/lib/services
+install_jars common-tools/copycat/jlab/target/lib/clara  $prefix_dir/lib/utils
+install_jars common-tools/copycat/jlab/target/lib/grapes $prefix_dir/libexec  # keep grapes outta the coatjava classpath
+install_jars common-tools/coat-libs/target               $prefix_dir/lib/clas 'coat-libs-*.jar'
 echo "installed coatjava to: $prefix_dir"
 
 # install clara

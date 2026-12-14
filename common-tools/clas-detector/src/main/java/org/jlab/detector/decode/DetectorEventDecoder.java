@@ -37,8 +37,17 @@ public class DetectorEventDecoder {
     private TranslationTable translator = new TranslationTable();
 
     private int runNumber = 10;
+    private boolean runTablesLoaded;
+    private boolean developmentMode;
+    private String variation;
+    private String timestamp;
 
     public DetectorEventDecoder(boolean development){
+        this(development, "default", null);
+    }
+
+    DetectorEventDecoder(boolean development, String variation, String timestamp) {
+        configureManagers(variation, timestamp == null ? "" : timestamp);
         if(development==true){
             this.initDecoderDev();
         } else {
@@ -47,36 +56,60 @@ public class DetectorEventDecoder {
     }
 
     public DetectorEventDecoder(){
-        this.initDecoder();
+        this(false);
     }
 
     public DetectorEventDecoder(DetectorEventDecoder d) {
         translationManager = d.translationManager;
         fitterManager = d.fitterManager;
         scalerManager = d.scalerManager;
+        variation = d.variation;
+        timestamp = d.timestamp;
         initDecoder(false);
     }
 
     public void setTimestamp(String timestamp) {
+        updateConditions(variation, timestamp == null ? "" : timestamp);
+    }
+
+    public void setVariation(String variation) {
+        updateConditions(variation, timestamp);
+    }
+
+    private void configureManagers(String variation, String timestamp) {
+        this.variation = variation;
+        this.timestamp = timestamp;
+        translationManager.setVariation(variation);
+        fitterManager.setVariation(variation);
+        scalerManager.setVariation(variation);
         translationManager.setTimeStamp(timestamp);
         fitterManager.setTimeStamp(timestamp);
         scalerManager.setTimeStamp(timestamp);
     }
 
-    public void setVariation(String variation) {
-        translationManager.setVariation(variation);
-        fitterManager.setVariation(variation);
-        scalerManager.setVariation(variation);
+    private void updateConditions(String variation, String timestamp) {
+        if (java.util.Objects.equals(this.variation, variation) && this.timestamp.equals(timestamp)) return;
+        // A pool may share the old managers. Keep its caches and settings intact.
+        translationManager = new ConstantsManager();
+        fitterManager = new ConstantsManager();
+        scalerManager = new ConstantsManager();
+        configureManagers(variation, timestamp);
+        registerTables();
+        if (runTablesLoaded) {
+            runTablesLoaded = false;
+            setRunNumber(runNumber);
+        }
     }
 
     public void setRunNumber(int run){
-        if (run != this.runNumber) {
+        if (!runTablesLoaded || run != this.runNumber) {
             translator = new TranslationTable();
             fitterTables = new HashMap<>();
             for (DetectorType t : transTableNames.keySet())
                 translator.add(t, translationManager.getConstants(run, transTableNames.get(t)));
             for (DetectorType t: fitterTableNames.keySet())
                 fitterTables.put(t, fitterManager.getConstants(run, fitterTableNames.get(t)));
+            runTablesLoaded = true;
         }
         this.runNumber = run;
     }
@@ -96,6 +129,7 @@ public class DetectorEventDecoder {
     }
 
     public final void initDecoderDev() {
+        developmentMode = true;
 
         filterTypes.add(DetectorType.DC);
 
@@ -105,9 +139,7 @@ public class DetectorEventDecoder {
 
         fitterTableNames.put(DetectorType.HTCC, "/daq/fadc/clasdev/htcc");
 
-        translationManager.init(transTableNames.values().stream().collect(Collectors.toList()));
-        fitterManager.init(fitterTableNames.values().stream().collect(Collectors.toList()));
-        scalerManager.init("/runcontrol/slm","/runcontrol/hwp","/runcontrol/helicity","/daq/config/scalers/dsc1");
+        registerTables();
     }
 
     public final void initDecoder() {
@@ -115,6 +147,7 @@ public class DetectorEventDecoder {
     }
 
     public final void initDecoder(boolean initializeManagers){
+        developmentMode = false;
 
         filterTypes.add(DetectorType.DC); 
 
@@ -162,11 +195,16 @@ public class DetectorEventDecoder {
         fitterTableNames.put(DetectorType.AHDC,   "/daq/config/ahdc");
         
         if (initializeManagers) {
-            translationManager.init(transTableNames.values().stream().collect(Collectors.toList()));
-            fitterManager.init(fitterTableNames.values().stream().collect(Collectors.toList()));
-            scalerManager.init("/runcontrol/fcup","/runcontrol/slm","/runcontrol/hwp","/runcontrol/helicity","/daq/config/scalers/dsc1");
+            registerTables();
             checkTables();
         }
+    }
+
+    private void registerTables() {
+        translationManager.init(transTableNames.values().stream().collect(Collectors.toList()));
+        fitterManager.init(fitterTableNames.values().stream().collect(Collectors.toList()));
+        if (!developmentMode) scalerManager.init("/runcontrol/fcup");
+        scalerManager.init("/runcontrol/slm","/runcontrol/hwp","/runcontrol/helicity","/daq/config/scalers/dsc1");
     }
 
     public void checkTables() {

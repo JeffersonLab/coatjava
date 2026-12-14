@@ -12,7 +12,6 @@ import org.jlab.rec.dc.Constants;
 import org.jlab.rec.dc.banks.Banks;
 import org.jlab.clas.tracking.kalmanfilter.zReference.KFitter;
 import org.jlab.clas.tracking.kalmanfilter.zReference.DAFilter;
-import org.jlab.rec.ai.dcHBTrackState.HBTrackStateEstimator;
 
 public class DCEngine extends ReconstructionEngine {
 
@@ -40,8 +39,10 @@ public class DCEngine extends ReconstructionEngine {
     private String   dafChi2Cut     = null;
     private String   dafAnnealingFactorsTB = null;
     
-    protected String hbTSEModelFileInbending = "transformer_32d_4h_3l_inbending.pt"; // AI model file for HB track state estimator for inbending runs  
-    protected String hbTSEModelFileOutbending = "transformer_32d_4h_3l_outbending.pt"; // AI model file for HB track state estimator for outbending runs  
+    protected String hbTSEModelFile = "transformer_32d_4h_3l_inbending.pt"; // AI model file for HB track state estimator
+    protected String hitStatsHBTSEModel = "hit_stats_inbending.json";
+    protected String stateStatsHBTSEModel = "state_stats_inbending.json";
+    protected boolean isInbendingHBTSEModel = true; // If the model was trained by inbending run
     
     public static final Logger LOGGER = Logger.getLogger(ReconstructionEngine.class.getName());
 
@@ -131,13 +132,21 @@ public class DCEngine extends ReconstructionEngine {
             KFitter.setDafAnnealingFactorsTB(dafAnnealingFactorsTB);
         }
                     
-        if (getEngineConfigString("hbTSEModelFileInbending") != null){
-            hbTSEModelFileInbending = getEngineConfigString("hbTSEModelFileInbending");
-        }
+        if (getEngineConfigString("hbTSEModelFile") != null){
+            hbTSEModelFile = getEngineConfigString("hbTSEModelFile");
+        }  
+                
+        if (getEngineConfigString("hitStatsHBTSEModel") != null){
+            hitStatsHBTSEModel = getEngineConfigString("hitStatsHBTSEModel");
+        }  
         
-        if (getEngineConfigString("hbTSEModelFileOutbending") != null){
-            hbTSEModelFileOutbending = getEngineConfigString("hbTSEModelFileOutbending");
-        }
+        if (getEngineConfigString("stateStatsHBTSEModel") != null){
+            stateStatsHBTSEModel = getEngineConfigString("stateStatsHBTSEModel");
+        }          
+        
+        if (getEngineConfigString("isInbendingHBTSEModel") != null){
+            isInbendingHBTSEModel = Boolean.valueOf(getEngineConfigString("isInbendingHBTSEModel"));
+        }         
                
         // Set geometry shifts for alignment code
         if(this.getEngineConfigString("alignmentShifts")!=null) {
@@ -218,7 +227,7 @@ public class DCEngine extends ReconstructionEngine {
             this.getBanks().init(outBankPrefix);
         if(inBankPrefix!=null && outBankPrefix!=null) 
             this.getBanks().init(inBankPrefix, outBankPrefix);
-        LOGGER.log(Level.INFO,"["+this.getName()+"] bank names set for " + this.getBanks().toString());       
+        LOGGER.log(Level.INFO, () -> "["+this.getName()+"] bank names set for " + this.getBanks().toString());       
     }
 
     public Banks getBanks() {
@@ -238,7 +247,7 @@ public class DCEngine extends ReconstructionEngine {
             return 0;
         }
         DataBank bank = event.getBank("RUN::config");
-        LOGGER.log(Level.FINEST,"["+this.getName()+"] EVENT "+bank.getInt("event", 0));       
+        LOGGER.log(Level.FINEST, () -> "["+this.getName()+"] EVENT "+bank.getInt("event", 0));       
         
         int run = bank.getInt("run", 0);
         return run;

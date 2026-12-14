@@ -4,7 +4,7 @@
 
   <groupId>org.jlab.clas</groupId>
   <artifactId>coatjava</artifactId>
-  <version>14.2.0-SNAPSHOT</version>
+  <version>14.2.4-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <properties>
@@ -19,17 +19,10 @@
   </modules>
 
   <repositories>
+    <!-- https://code.jlab.org/hallb/clas12/maven package registries -->
     <repository>
-      <id>clas12-hipo-java</id>  <!-- `jnp-hipo4` is now built and published from its own repository, https://code.jlab.org/hallb/clas12/hipo-java. Project 919's package registry is public -->
-      <url>https://code.jlab.org/api/v4/projects/919/packages/maven</url>
-    </repository>
-    <repository>
-      <id>clas12maven</id>
-      <url>https://clasweb.jlab.org/.clas12maven</url>
-    </repository>
-    <repository>
-      <id>jnp-maven</id>
-      <url>https://clasweb.jlab.org/.jhep/maven</url>
+      <id>code.jlab.org-hallb-clas12-maven</id>
+      <url>https://code.jlab.org/api/v4/groups/3425/-/packages/maven</url>
     </repository>
   </repositories>
 
@@ -49,18 +42,6 @@
 
   <dependencyManagement>
     <dependencies>
-
-      <dependency>
-        <groupId>com.github.spotbugs</groupId>
-        <artifactId>spotbugs</artifactId>
-        <version>4.10.4</version>
-      </dependency>
-
-      <dependency>
-        <groupId>jakarta.annotation</groupId>
-        <artifactId>jakarta.annotation-api</artifactId>
-        <version>3.0.0</version>
-      </dependency>
 
       <dependency>
         <groupId>junit</groupId>
@@ -103,12 +84,6 @@
       </dependency>
 
       <dependency>
-        <groupId>org.slf4j</groupId>
-        <artifactId>slf4j-api</artifactId>
-        <version>2.0.19</version>
-      </dependency>
-
-      <dependency>
         <groupId>org.apache.commons</groupId>
         <artifactId>commons-math3</artifactId>
         <version>3.6.1</version>
@@ -116,33 +91,50 @@
 
       <dependency>
         <groupId>org.apache.commons</groupId>
-        <artifactId>commons-lang3</artifactId>
-        <version>3.20.0</version>
+        <artifactId>commons-text</artifactId>
+        <version>1.15.0</version>
       </dependency>
 
       <dependency>
         <groupId>org.jlab</groupId>
         <artifactId>groot</artifactId>
-        <version>4.0.5</version>
+        <version>6.0.0</version>
       </dependency>
 
       <dependency>
         <groupId>org.freehep</groupId>
-        <artifactId>jminuit</artifactId>
-        <version>1.0</version>
+        <artifactId>freehep-jminuit</artifactId>
+        <version>1.0.2</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.jlab.coda</groupId>
+        <artifactId>xmsg</artifactId>
+        <version>2.5</version>
       </dependency>
 
       <dependency>
         <groupId>org.jlab.coda</groupId>
         <artifactId>jclara</artifactId>
-        <version>4.3</version>
+        <version>6.2</version>
+      </dependency>
+
+      <dependency>
+        <groupId>org.jlab.jnp</groupId>
+        <artifactId>grapes</artifactId>
+        <version>2.27</version>
       </dependency>
 
       <dependency>
         <groupId>org.jlab.coda</groupId>
         <artifactId>jevio</artifactId>
         <classifier>jar-with-dependencies</classifier>
-        <version>6.2-SNAPSHOT</version>
+        <version>5.99.0</version>
+        <!--
+          exclude all of `jevio`'s dependencies, since we're consuming the uber jar and we don't want Maven to attempt to
+          pull these dependencies itself; these exclusions do not exclude these dependencies from the shaded JAR (`coat-libs`),
+          so they'll be available downstream and at runtime, since we shade this `jevio` uber jar
+        -->
         <exclusions>
           <exclusion>
             <groupId>net.jpountz.lz4</groupId>
@@ -150,7 +142,7 @@
           </exclusion>
           <exclusion>
             <groupId>com.aha.compression</groupId>
-            <artifactId> AHACompressionAPI </artifactId>
+            <artifactId>AHACompressionAPI</artifactId>
           </exclusion>
           <exclusion>
             <groupId>com.lmax</groupId>
@@ -164,39 +156,32 @@
       </dependency>
 
       <dependency>
-        <groupId>org.jlab.jnp</groupId>
-        <artifactId>jnp-hipo</artifactId>
-        <version>2.0-SNAPSHOT</version> <!-- WARNING: if changed, check the `net.objecthunter:exp4j` version; see `docs/dependency_conflicts.md` -->
+        <groupId>org.jlab.coda</groupId>
+        <artifactId>et</artifactId>
+        <version>14.99</version>
       </dependency>
 
       <dependency>
         <groupId>org.jlab.jnp</groupId>
         <artifactId>jnp-hipo4</artifactId>
-        <version>4.5</version> <!-- from code.jlab.org/hallb/clas12/hipo-java; WARNING: if changed, check the `net.objecthunter:exp4j` version; see `docs/dependency_conflicts.md` -->
-      </dependency>
-
-      <dependency>
-        <groupId>j4ml</groupId>
-        <artifactId>j4ml-neuroph</artifactId>
-        <version>0.9-SNAPSHOT</version>
-      </dependency>
-
-      <dependency>
-        <groupId>j4ml</groupId>
-        <artifactId>j4ml-data</artifactId>
-        <version>0.9-SNAPSHOT</version>
-      </dependency>
-
-      <dependency>
-        <groupId>j4ml</groupId>
-        <artifactId>j4ml-clas12</artifactId>
-        <version>0.9-SNAPSHOT</version> <!-- WARNING: if changed, check the `org.ejml:ejml-simple` version; see `docs/dependency_conflicts.md` -->
+        <version>4.5</version>
       </dependency>
 
       <dependency>
         <groupId>org.jlab.ccdbrcdb</groupId>
         <artifactId>ccdbrcdb</artifactId>
-        <version>2.0</version>
+        <version>2.1</version>
+        <exclusions>
+          <exclusion>
+            <!--
+              protobuf is transitive via `mysql-connector-j` and is only needed for
+              the X DevAPI (MySQL X Protocol), unused here; it also conflicts with
+              the version used by `xmsg`, so we exclude it here
+            -->
+            <groupId>com.google.protobuf</groupId>
+            <artifactId>protobuf-java</artifactId>
+          </exclusion>
+        </exclusions>
       </dependency>
 
       <dependency>
@@ -205,48 +190,25 @@
         <version>1.0.3</version>
       </dependency>
 
+      <dependency>
+        <groupId>java3d</groupId>
+        <artifactId>vecmath</artifactId>
+        <version>1.3.1</version>
+      </dependency>
+
       <dependency> <!-- sets version number for all 'ai.djl' dependencies -->
         <groupId>ai.djl</groupId>
         <artifactId>bom</artifactId>
-        <version>0.36.0</version> <!-- WARNING: if changed, check the `com.google.code.gson:gson` version; see `docs/dependency_conflicts.md` -->
+        <version>0.38.0</version>
         <type>pom</type>
         <scope>import</scope>
       </dependency>
 
-      <!-- BEGIN DEPENDENCY CONFLICT RESOLUTION -->
-      <!--
-        the following dependency versions are specified to resolve dependency tree conflicts
-        - see also exclusions in `maven-enforcer-plugin`
-        - see `docs/dependency_conflicts.md` for more info
-      -->
-
-      <!-- resolve conflict between `org.jlab.jnp:jnp-hipo:jar:2.0-SNAPSHOT` and `org.jlab.jnp:jnp-hipo4:jar:4.5`
-           by choosing the later version of their `net.objecthunter:exp4j` dependency -->
-      <dependency>
-        <groupId>net.objecthunter</groupId>
-        <artifactId>exp4j</artifactId>
-        <version>0.4.8</version> <!-- WARNING: if changed, see `docs/dependency_conflicts.md` -->
-      </dependency>
-
-      <!-- resolve conflict between `org.jlab.coda:jclara` and `ai.djl:api`
-           by choosing the later version of their `com.google.code.gson:gson` dependency
-           - `djl`'s `gson` version is here: https://github.com/deepjavalibrary/djl/blob/master/gradle/libs.versions.toml
-      -->
-      <dependency>
-        <groupId>com.google.code.gson</groupId>
-        <artifactId>gson</artifactId>
-        <version>2.13.1</version> <!-- WARNING: if changed, see `docs/dependency_conflicts.md` -->
-      </dependency>
-
-      <!-- resolve conflict between `j4ml:j4ml-clas12` and `clas-tracking`
-           by using the version of `org.ejml:ejml-simple` used by `j4ml:j4ml-clas12:jar:0.9-SNAPSHOT` -->
       <dependency>
         <groupId>org.ejml</groupId>
         <artifactId>ejml-simple</artifactId>
-        <version>0.40</version> <!-- WARNING: if changed, see `docs/dependency_conflicts.md` -->
+        <version>0.40</version> <!-- WARNING: if changed, see https://github.com/JeffersonLab/coatjava/pull/636 -->
       </dependency>
-
-      <!-- END DEPENDENCY CONFLICT RESOLUTION -->
 
     </dependencies>
   </dependencyManagement>
@@ -271,7 +233,7 @@
       <plugin>
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs-maven-plugin</artifactId>
-        <version>4.10.4.1</version>
+        <version>4.10.5.0</version>
         <configuration>
           <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
         </configuration>
@@ -358,14 +320,6 @@
             <configuration>
               <outputFile>${project.build.directory}/dependency-tree.txt</outputFile>
               <failOnWarning>true</failOnWarning>
-              <!-- ignore certain "unused but declared" warnings -->
-              <ignoredUnusedDeclaredDependencies>
-                <ignoredUnusedDeclaredDependency>ai.djl:model-zoo</ignoredUnusedDeclaredDependency>
-                <ignoredUnusedDeclaredDependency>ai.djl.pytorch:pytorch-model-zoo</ignoredUnusedDeclaredDependency>
-                <ignoredUnusedDeclaredDependency>ai.djl.pytorch:pytorch-engine</ignoredUnusedDeclaredDependency>
-                <ignoredUnusedDeclaredDependency>ai.djl.pytorch:pytorch-native-cpu</ignoredUnusedDeclaredDependency>
-                <ignoredUnusedDeclaredDependency>ai.djl.pytorch:pytorch-jni</ignoredUnusedDeclaredDependency>
-              </ignoredUnusedDeclaredDependencies>
             </configuration>
           </execution>
         </executions>
@@ -375,7 +329,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-enforcer-plugin</artifactId>
-        <version>3.6.3</version>
+        <version>3.7.0</version>
         <executions>
           <!-- dependency convergence -->
           <execution>
@@ -385,12 +339,7 @@
             </goals>
             <configuration>
               <rules>
-                <dependencyConvergence>
-                  <excludes>
-                    <!-- excluding conflicts that may be tricky to resolve -->
-                    <exclude>com.google.protobuf:protobuf-java</exclude> <!-- `org.jlab.ccdbrcdb:ccdbrcdb` use v3, but `org.jlab.coda.xmsg` uses v2 -->
-                  </excludes>
-                </dependencyConvergence>
+                <dependencyConvergence/>
               </rules>
             </configuration>
           </execution>
@@ -415,7 +364,7 @@
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
-        <version>0.8.15</version>
+        <version>0.8.16</version>
         <executions>
           <execution>
             <goals>
@@ -437,7 +386,7 @@
         <plugin>
           <groupId>org.codehaus.mojo</groupId>
           <artifactId>flatten-maven-plugin</artifactId>
-          <version>1.8.0</version>
+          <version>1.10.0</version>
           <configuration>
             <flattenMode>fatjar</flattenMode>
           </configuration>
@@ -456,7 +405,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-deploy-plugin</artifactId>
-          <version>3.1.4</version>
+          <version>3.2.0</version>
           <configuration>
             <!-- Use the minimal GAV POM -->
             <pomFile>${project.build.directory}/.flattened-pom.xml</pomFile>

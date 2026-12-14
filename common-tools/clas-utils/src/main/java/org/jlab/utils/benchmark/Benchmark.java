@@ -1,8 +1,12 @@
 package org.jlab.utils.benchmark;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -12,14 +16,23 @@ import org.jlab.utils.benchmark.BenchmarkTimer.BenchmarkMultiTimer;
  *
  * @author gavalian
  */
-public class Benchmark {
-    
-    private static final Benchmark benchmarkInstance = new Benchmark();
-    private final Map<String,BenchmarkMultiTimer> timerStore = new LinkedHashMap<>();
+public class Benchmark implements Comparator<String> {
+   
+    String name;
+    private static final Benchmark benchmarkInstance = new Benchmark("");
+    private Map<String,BenchmarkMultiTimer> timerStore = new LinkedHashMap<>();
     private Timer updateTimer = null;
+    private final ArrayList<String> specials = new ArrayList<>();
     
-    public Benchmark() {}
-    
+    public Benchmark(String name) {
+        this.name = name;
+    }
+
+    public Benchmark(String name, String[] specials) {
+        this.name = name;
+        this.specials.addAll(Arrays.asList(specials));
+    }
+
     public static Benchmark getInstance(){
         return benchmarkInstance;
     }
@@ -81,12 +94,12 @@ public class Benchmark {
             int len = timers.iterator().next().toString().length();
             char[] asterix = new char[len+8];
             Arrays.fill(asterix,'*');
-            String margins = new String(asterix);
+            String margins = new String(asterix) + "\n";
             s.append(margins);
-            s.append("\n");
-            s.append("*     Benchmark  Results \n");
+            s.append("*     ");
+            s.append(name);
+            s.append(" Benchmarks\n");
             s.append(margins);
-            s.append("\n");
             for (BenchmarkTimer b : timers) {
                 s.append("*   ");
                 s.append(b);
@@ -98,7 +111,6 @@ public class Benchmark {
                  timers.stream().mapToDouble(x -> x.getSeconds()).sum(),
                  timers.stream().mapToDouble(x -> x.getMillisecondsPerCall()).sum()));
             s.append(margins);
-            s.append("\n");
         }
         return s.toString();
     }
@@ -111,4 +123,22 @@ public class Benchmark {
         };
     }
 
+    public void sortByName() {
+        List<String> keys = new ArrayList<>(timerStore.keySet());
+        Collections.sort(keys, this);
+        Map<String,BenchmarkMultiTimer> timers = new LinkedHashMap<>();
+        for (String s : keys)
+            timers.put(s, timerStore.get(s));
+        timerStore = timers;
+    }
+
+    @Override
+    public int compare(String s1, String s2) {
+        if (specials.contains(s1)) {
+            return specials.contains(s2) ? s1.compareTo(s2) : -1;
+        } else {
+            return specials.contains(s2) ? 1 : s1.compareTo(s2);
+        }
+    }
+    
 }

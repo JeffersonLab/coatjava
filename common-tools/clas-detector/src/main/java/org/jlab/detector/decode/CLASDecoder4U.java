@@ -37,15 +37,18 @@ public class CLASDecoder4U extends CLASDecoder {
     private int eventCounter;
 
     public CLASDecoder4U(OptionParser o) {
-        super();
+        super(false, o.getOption("-V").getValue(), o.getOption("-x").getValue());
         init(o);
     }
 
     public CLASDecoder4U(String... filename) {
-        super();
-        OptionParser o = getOptionParser();
-        o.parse(filename);
-        init(o);
+        this(parseOptions(filename));
+    }
+
+    private static OptionParser parseOptions(String[] args) {
+        OptionParser parser = getOptionParser();
+        parser.parse(args);
+        return parser;
     }
 
     public static OptionParser getOptionParser() {
@@ -128,10 +131,6 @@ public class CLASDecoder4U extends CLASDecoder {
         runNumber = o.getOption("-r").intValue();
         maxEvents = o.getOption("-n").intValue();
         if (runNumber > 0) setRunNumber(runNumber, true);
-        if (o.getOption("-x").getValue() != null)
-            detectorDecoder.setTimestamp(o.getOption("-x").stringValue());
-        if (o.getOption("-v").getValue() != null)
-            detectorDecoder.setVariation(o.getOption("-v").stringValue());
         if (o.getOption("-o").getValue() != null) {
             writer = new HipoWriterSorted();
             writer.setCompressionType(o.getOption("-c").intValue());

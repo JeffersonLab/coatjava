@@ -4,22 +4,19 @@
 
   <groupId>org.jlab.coat</groupId>
   <artifactId>coat-libs</artifactId>
-  <version>14.2.0-SNAPSHOT</version>
+  <version>14.2.4-SNAPSHOT</version>
   <packaging>jar</packaging>
 
   <parent>
     <groupId>org.jlab.clas</groupId>
     <artifactId>common-tools</artifactId>
-    <version>14.2.0-SNAPSHOT</version>
+    <version>14.2.4-SNAPSHOT</version>
   </parent>
 
-  <repositories>
-    <repository>
-      <id>freehep-repo-public</id>
-      <url>https://clasweb.jlab.org/.clas12maven/</url>
-      <!--<url>https://srs.slac.stanford.edu/nexus/content/groups/freehep-maven2-public/</url>-->
-    </repository>
-  </repositories>
+  <properties>
+    <!-- don't run dependency analysis for this shaded JAR, since there's no Java source code in this module -->
+    <mdep.analyze.skip>true</mdep.analyze.skip>
+  </properties>
 
   <dependencies>
 
@@ -32,155 +29,110 @@
     <dependency>
       <groupId>org.jlab.coda</groupId>
       <artifactId>et</artifactId>
-      <version>14.0</version>
-    </dependency>
-
-    <dependency>
-      <groupId>j4ml</groupId>
-      <artifactId>j4ml-neuroph</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>j4ml</groupId>
-      <artifactId>j4ml-clas12</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>org.jama</groupId>
-      <artifactId>jamapack</artifactId>
-      <version>1.0</version>
-    </dependency>
-
-    <dependency>
-      <groupId>org.jlab.plugins</groupId>
-      <artifactId>trackfitter</artifactId>
-      <version>1.0</version>
-    </dependency>
-
-    <dependency>
-      <groupId>org.jlab.plugins</groupId>
-      <artifactId>jMath</artifactId>
-      <version>1.0</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-io</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clara-io</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-logging</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-reco</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-utils</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-jcsg</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-detector</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-analysis</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-geometry</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-math</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-physics</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>swim-tools</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-tracking</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>org.jlab.clas</groupId>
       <artifactId>clas-decay-tools</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
     <dependency>
       <groupId>cnuphys</groupId>
       <artifactId>snr</artifactId>
-      <version>14.2.0-SNAPSHOT</version>
-    </dependency>
-
-    <dependency>
-      <groupId>org.freehep</groupId>
-      <artifactId>jminuit</artifactId>
-    </dependency>
-
-    <dependency>
-      <groupId>de.erichseifert</groupId>
-      <artifactId>vectorgraphics2d</artifactId>
-      <version>1.0</version>
-    </dependency>
-
-    <dependency>
-      <groupId>net.objecthunter</groupId>
-      <artifactId>exp4j</artifactId>
+      <version>14.2.4-SNAPSHOT</version>
     </dependency>
 
   </dependencies>
 
   <build>
-  
+
     <resources>
-        <resource>
-            <directory>src/main/resources</directory>
-            <filtering>true</filtering>
-            <includes>
-                <include>**/pom.properties</include>
-            </includes>
-        </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>**/pom.properties</include>
+        </includes>
+      </resource>
     </resources>
 
     <plugins>
@@ -218,10 +170,15 @@
                 <exclude>META-INF/*.SF</exclude>
                 <exclude>META-INF/*.DSA</exclude>
                 <exclude>META-INF/*.RSA</exclude>
+                <!-- replaced by ManifestResourceTransformer -->
+                <exclude>META-INF/MANIFEST.MF</exclude>
                 <!-- maven metadata about dependencies -->
                 <exclude>META-INF/maven/**</exclude>
-                <!-- module metadata -->
+                <!-- module metadata, root and multi-release -->
                 <exclude>module-info.class</exclude>
+                <exclude>META-INF/versions/*/module-info.class</exclude>
+                <!-- JavaFX native-image config -->
+                <exclude>META-INF/substrate/**</exclude>
                 <!-- IDE files, etc. -->
                 <exclude>.DS_Store</exclude>
                 <exclude>.classpath</exclude>
@@ -230,10 +187,24 @@
                 <exclude>.settings</exclude>
               </excludes>
             </filter>
+            <filter>
+              <!-- `lz4` is in both `jnp-hipo4` (transitive via `clas-io`) and `jevio`, so exclude `jevio`'s -->
+              <artifact>org.jlab.coda:jevio</artifact>
+              <excludes>
+                <exclude>net/jpountz/**</exclude>
+              </excludes>
+            </filter>
           </filters>
           <transformers>
+            <!-- merge META-INF/services files, including java.sql.Driver -->
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer"/>
+            <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+              <resource>META-INF/LICENSE.txt</resource>
+            </transformer>
             <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
               <manifestEntries>
+                <Multi-Release>true</Multi-Release>
                 <Specification-Title>${project.artifactId}</Specification-Title>
                 <Specification-Version>${project.version}</Specification-Version>
                 <Implementation-Title>${project.artifactId}</Implementation-Title>
@@ -253,15 +224,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-deploy-plugin</artifactId>
-      </plugin>
-
-      <!-- no need for dependency analysis for this shaded JAR -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-dependency-plugin</artifactId>
-        <configuration>
-          <skip>true</skip>
-        </configuration>
       </plugin>
 
     </plugins>

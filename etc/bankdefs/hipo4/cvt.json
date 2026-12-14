@@ -6,7 +6,7 @@
     "info": "first pass reconstructed CVT track seeds",
     "entries": [
         {"name":"ID",             "type":"S", "info":"ID"},
-        {"name":"fittingMethod",  "type":"B", "info":"fitting method (1 for global fit, 2 for Kalman Filter)"},
+        {"name":"fittingMethod",  "type":"B", "info":"seeder (1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker)"},
         {"name":"q",              "type":"B", "info":"charge"},
         {"name":"p",              "type":"F", "info":"total momentum"},
         {"name":"pt",             "type":"F", "info":"transverse momentum"},
@@ -49,7 +49,7 @@
     "info": "reconstructed CVT tracks",
     "entries": [
         {"name":"ID",             "type":"S", "info":"ID"},
-        {"name":"nKFIters",       "type":"B", "info":"number of kalman filter iterations"},
+        {"name":"nKFIters",       "type":"B", "info":"number of attempted Kalman filter iterations"},
         {"name":"c_x",            "type":"F", "info":"x-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_y",            "type":"F", "info":"y-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_z",            "type":"F", "info":"z-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)b"},
@@ -88,7 +88,7 @@
         {"name":"seedID",         "type":"S", "info":"ID of track seed"},
         {"name":"xb",             "type":"F", "info":"x offset  "},
         {"name":"yb",             "type":"F", "info":"y offset  "},
-        {"name":"status",         "type":"S", "info":"track status : nabc (n = KF iterations a = nb SVT crosses, b = nb BMT Z clusters, c = nb BMT C clusters, used in fit)"}
+        {"name":"status",         "type":"S", "info":"track status : abcd (a = nb SVT crosses, b = nb BMT Z crosses, c = nb BMT C crosses, d = seeder: 1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker), negative if the fit ran without filtering (kfFilterOn false, or the fail-safe fit) and positive after a successful missing-cluster recovery; KF iterations are in nKFIters"}
     ]
   },
   {
@@ -98,7 +98,7 @@
     "info": "reconstructed CVT tracks",
     "entries": [
         {"name":"ID",             "type":"S", "info":"ID"},
-        {"name":"nKFIters",       "type":"B", "info":"number of kalman filter iterations"},
+        {"name":"nKFIters",       "type":"B", "info":"number of attempted Kalman filter iterations"},
         {"name":"c_x",            "type":"F", "info":"x-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_y",            "type":"F", "info":"y-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_z",            "type":"F", "info":"z-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)b"},
@@ -128,7 +128,7 @@
         {"name":"seedID",         "type":"S", "info":"ID of track seed"},
         {"name":"xb",             "type":"F", "info":"x offset  "},
         {"name":"yb",             "type":"F", "info":"y offset  "},
-        {"name":"status",         "type":"S", "info":"track status : nabc (n = KF iterations a = nb SVT crosses, b = nb BMT Z clusters, c = nb BMT C clusters, used in fit)"}
+        {"name":"status",         "type":"S", "info":"track status : abcd (a = nb SVT crosses, b = nb BMT Z crosses, c = nb BMT C crosses, d = seeder: 1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker), negative if the fit ran without filtering (kfFilterOn false, or the fail-safe fit) and positive after a successful missing-cluster recovery; KF iterations are in nKFIters"}
     ]
   },
   {
@@ -265,7 +265,7 @@
         {"name":"Cross16_ID",          "type":"S", "info":"ID of cross in the track"},
         {"name":"Cross17_ID",          "type":"S", "info":"ID of cross in the track"},
         {"name":"Cross18_ID",          "type":"S", "info":"ID of cross in the track"},
-        {"name":"status",              "type":"S", "info":"ID of cross in the track"}        
+        {"name":"status",              "type":"S", "info":"1000 x number of KF iterations"}
     ]
   },
   {
@@ -326,7 +326,7 @@
     "info": "reconstructed CVT track seeds",
     "entries": [
         {"name":"ID",             "type":"S", "info":"ID"},
-        {"name":"fittingMethod",  "type":"B", "info":"fitting method (1 for global fit, 2 for Kalman Filter)"},
+        {"name":"fittingMethod",  "type":"B", "info":"seeder (1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker)"},
         {"name":"q",              "type":"B", "info":"charge"},
         {"name":"p",              "type":"F", "info":"total momentum"},
         {"name":"pt",             "type":"F", "info":"transverse momentum"},
@@ -369,7 +369,7 @@
     "info": "reconstructed CVT tracks",
     "entries": [
         {"name":"ID",             "type":"S", "info":"ID"},
-        {"name":"nKFIters",       "type":"B", "info":"fitting method (1 for global fit, 2 for Kalman Filter)"},
+        {"name":"nKFIters",       "type":"B", "info":"number of attempted Kalman filter iterations"},
         {"name":"c_x",            "type":"F", "info":"x-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_y",            "type":"F", "info":"y-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)"},
         {"name":"c_z",            "type":"F", "info":"z-coordinate of a helical trk point extrapolated to a cylinder at 25 cm radius from the lab origin (cm unit)b"},
@@ -408,7 +408,7 @@
         {"name":"seedID",         "type":"S", "info":"ID of track seed"},
         {"name":"xb",             "type":"F", "info":"x offset  "},
         {"name":"yb",             "type":"F", "info":"y offset  "},
-        {"name":"status",         "type":"S", "info":"track status : nabc (n = KF iterations a = nb SVT crosses, b = nb BMT Z clusters, c = nb BMT C clusters, used in fit)"}
+        {"name":"status",         "type":"S", "info":"track status : abcd (a = nb SVT crosses, b = nb BMT Z crosses, c = nb BMT C crosses, d = seeder: 1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker), negative if the fit ran without filtering (kfFilterOn false, or the fail-safe fit) and positive after a successful missing-cluster recovery; KF iterations are in nKFIters"}
     ]
   },
   {
@@ -440,7 +440,7 @@
         {"name":"seedID",         "type":"S", "info":"ID of track seed"},
         {"name":"xb",             "type":"F", "info":"x offset  "},
         {"name":"yb",             "type":"F", "info":"y offset  "},
-        {"name":"status",         "type":"S", "info":"track status : nabc (n = KF iterations a = nb SVT crosses, b = nb BMT Z clusters, c = nb BMT C clusters, used in fit)"}
+        {"name":"status",         "type":"S", "info":"track status : abcd (a = nb SVT crosses, b = nb BMT Z crosses, c = nb BMT C crosses, d = seeder: 1 TrackSeederCA, 2 TrackSeeder, 3 TrackSeederSVTLinker), negative if the fit ran without filtering (kfFilterOn false, or the fail-safe fit) and positive after a successful missing-cluster recovery; KF iterations are in CVT::Tracks nKFIters"}
     ]
   },
   {

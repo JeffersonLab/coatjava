@@ -43,17 +43,18 @@ public class CLASDecoder {
     private static RCDBManager        rcdbManager = new RCDBManager();
 
     public CLASDecoder(boolean development){
+        this(development, "default", null);
+    }
+
+    CLASDecoder(boolean development, String variation, String timestamp) {
         codaDecoder = new CodaEventDecoder();
-        detectorDecoder = new DetectorEventDecoder(development);
+        detectorDecoder = new DetectorEventDecoder(development, variation, timestamp);
         String dir = ClasUtilsFile.getResourceDir("CLAS12DIR", "etc/bankdefs/hipo4");
         schemaFactory.initFromDirectory(dir);
     }
 
     public CLASDecoder(){
-        codaDecoder = new CodaEventDecoder();
-        detectorDecoder = new DetectorEventDecoder();
-        String dir = ClasUtilsFile.getResourceDir("CLAS12DIR", "etc/bankdefs/hipo4");
-        schemaFactory.initFromDirectory(dir);
+        this(false);
     }
 
     public CLASDecoder(CLASDecoder d) {
