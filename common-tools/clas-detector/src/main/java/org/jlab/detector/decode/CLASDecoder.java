@@ -12,6 +12,8 @@ import org.jlab.detector.calib.utils.RCDBProvider.RCDBManager;
 import org.jlab.detector.decode.DetectorDataDgtz.HelicityDecoderData;
 import org.jlab.detector.helicity.HelicityBit;
 import org.jlab.detector.pulse.ModeAHDC;
+import org.jlab.io.banks.HEL_decoder;
+import org.jlab.io.banks.HEL_decodermini;
 
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.evio.EvioDataEvent;
@@ -518,34 +520,32 @@ public class CLASDecoder {
         HelicityDecoderData data = this.codaDecoder.getDataEntries_HelicityDecoder(event);
         if(data!=null) {
             Bank bank = new Bank(schemaFactory.getSchema("HEL::decoder"), 1);
-            int i=0;
-            bank.putByte(i++, 0, data.getHelicityState().getHelicity().value());
-            bank.putByte(i++, 0, data.getHelicityState().getPairSync().value());
-            bank.putByte(i++, 0, data.getHelicityState().getPatternSync().value());
-            bank.putByte(i++, 0, data.getTSettle().value());
-            bank.putByte(i++, 0, data.getHelicityPattern().value());
-            bank.putByte(i++, 0, data.getPolarity());
-            bank.putByte(i++, 0, data.getPatternPhaseCount());
-            bank.putLong(i++, 0, data.getTimestamp());
-            bank.putInt(i++,  0, data.getHelicitySeed());
-            bank.putInt(i++,  0, data.getNTStableRisingEdge());
-            bank.putInt(i++,  0, data.getNTStableFallingEdge());
-            bank.putInt(i++,  0, data.getNPattern());
-            bank.putInt(i++,  0, data.getNPair());
-            bank.putInt(i++,  0, data.getTStableStart());
-            bank.putInt(i++,  0, data.getTStableEnd());
-            bank.putInt(i++,  0, data.getTStableTime());
-            bank.putInt(i++,  0, data.getTSettleTime());
-            bank.putInt(i++,  0, data.getPatternWindows());
-            bank.putInt(i++,  0, data.getPairWindows());
-            bank.putInt(i++,  0, data.getHelicityWindows());
-            bank.putInt(i++,  0, data.getHelicityPatternWindows());
+            bank.putByte(HEL_decoder.helicity, 0, data.getHelicityState().getHelicity().value());
+            bank.putByte(HEL_decoder.pair, 0, data.getHelicityState().getPairSync().value());
+            bank.putByte(HEL_decoder.pattern, 0, data.getHelicityState().getPatternSync().value());
+            bank.putByte(HEL_decoder.tSettle, 0, data.getTSettle().value());
+            bank.putByte(HEL_decoder.helicityPattern, 0, data.getHelicityPattern().value());
+            bank.putByte(HEL_decoder.polarity, 0, data.getPolarity());
+            bank.putByte(HEL_decoder.phase, 0, data.getPatternPhaseCount());
+            bank.putLong(HEL_decoder.timestamp, 0, data.getTimestamp());
+            bank.putInt(HEL_decoder.helicitySeed,  0, data.getHelicitySeed());
+            bank.putInt(HEL_decoder.nTStableRE,  0, data.getNTStableRisingEdge());
+            bank.putInt(HEL_decoder.nTStableFE,  0, data.getNTStableFallingEdge());
+            bank.putInt(HEL_decoder.nPattern,  0, data.getNPattern());
+            bank.putInt(HEL_decoder.nPair,  0, data.getNPair());
+            bank.putInt(HEL_decoder.tStableStart,  0, data.getTStableStart());
+            bank.putInt(HEL_decoder.tStableEnd,  0, data.getTStableEnd());
+            bank.putInt(HEL_decoder.tSettleTime,  0, data.getTStableTime());
+            bank.putInt(HEL_decoder.patternArray,  0, data.getTSettleTime());
+            bank.putInt(HEL_decoder.patternArray,  0, data.getPatternWindows());
+            bank.putInt(HEL_decoder.pairArray,  0, data.getPairWindows());
+            bank.putInt(HEL_decoder.helicityArray,  0, data.getHelicityWindows());
+            bank.putInt(HEL_decoder.helicityPArray,  0, data.getHelicityPatternWindows());
             return bank;
         }
-        else 
-            return null;
+        return null;
     }
-
+    
     public static Event createTaggedEvent(Event e, Bank runConfig, Bank... banks) {
         Event t = new Event();
         for (Bank b : banks) {
