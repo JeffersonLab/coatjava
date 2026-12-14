@@ -1,7 +1,12 @@
 package org.jlab.detector.decode;
 
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import org.jlab.coda.jevio.CompactEventBuilder;
 import org.jlab.coda.jevio.CompositeData;
 import org.jlab.coda.jevio.DataType;
@@ -18,6 +23,10 @@ public class MicromegasPulseTest {
     }
 
     private static List<DetectorDataDgtz> decode(int tag, String format, CompositeData.Data data) throws Exception {
+        return decode(tag, format, data, 45);
+    }
+
+    private static List<DetectorDataDgtz> decode(int tag, String format, CompositeData.Data data, int crate) throws Exception {
         var builder = new CompactEventBuilder(4096, ByteOrder.BIG_ENDIAN, true);
         builder.openBank(1, 0, DataType.BANK);
         builder.openBank(45, 0, DataType.BANK);
@@ -27,9 +36,9 @@ public class MicromegasPulseTest {
         var event = new EvioDataEvent(builder.getBuffer());
         var node = event.getStructureHandler().searchStructure(tag, 0).get(0);
         switch (tag) {
-            case 57640: return CodaDecoders.getDataEntries_57640(45, node, event);
-            case 57641: return CodaDecoders.getDataEntries_57641(45, node, event);
-            case 57627: return CodaDecoders.getDataEntries_57627(45, node, event);
+            case 57640: return CodaDecoders.getDataEntries_57640(crate, node, event);
+            case 57641: return CodaDecoders.getDataEntries_57641(crate, node, event);
+            case 57627: return CodaDecoders.getDataEntries_57627(crate, node, event);
             default: throw new IllegalArgumentException("Unknown format");
         }
     }
@@ -99,6 +108,58 @@ public class MicromegasPulseTest {
         assertEquals(1, decoded.size());
         assertEquals(2, decoded.get(0).getDescriptor().getChannel());
         assertArrayEquals(new short[]{0x123, 0xabc}, decoded.get(0).getADCData(0).getPulseArray());
+    }
+
+    private static CompositeData.Data invalidPackedLength() {
+        var data = new CompositeData.Data();
+        header(data, 1);
+        data.addUshort((short) 1);
+        data.addm((byte) 1);
+        data.addUchar((byte) 0);
+        return data;
+    }
+
+    @Test
+    public void bankIssuesAreLoggedPerCrateWithPlainNumbers() throws Exception {
+        var records = new ArrayList<LogRecord>();
+        var handler = new Handler() {
+            @Override public void publish(LogRecord record) { records.add(record); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        var logger = Logger.getLogger(CodaEventDecoder.class.getName());
+        logger.addHandler(handler);
+        try {
+            // Crate numbers unused elsewhere, so the static issue counters start at zero.
+            for (int crate : new int[]{10101, 10101, 10101, 10102})
+                assertTrue(decode(57640, "c,i,l,n(s,mc)", invalidPackedLength(), crate).isEmpty());
+            // Issues 1 and 2 of crate 10101 are logged, issue 3 is not; crate 10102 logs its first issue.
+            assertEquals(3, records.size());
+            assertEquals("Micromegas bank 57640, crate 10102: invalid packed length 1 at slot 1, channel 1 (issue count 1)",
+                    records.get(2).getMessage());
+            for (LogRecord record : records) {
+                assertEquals(Level.WARNING, record.getLevel());
+                assertNull(record.getParameters());
+                assertFalse(record.getMessage().contains("57,640"));
+            }
+
+            // A payload of the wrong types is a parse failure: SEVERE, with the exception attached.
+            var wrongTypes = new CompositeData.Data();
+            wrongTypes.addUint(1);
+            wrongTypes.addUint(3);
+            wrongTypes.addUlong(8L);
+            wrongTypes.addn((short) 1);
+            wrongTypes.addUshort((short) 1);
+            wrongTypes.addm((byte) 3);
+            wrongTypes.addUchar(new byte[]{0x23, (byte) 0xa1, (byte) 0xbc});
+            assertTrue(decode(57640, "i,i,l,n(s,mc)", wrongTypes, 10103).isEmpty());
+            assertEquals(4, records.size());
+            assertEquals(Level.SEVERE, records.get(3).getLevel());
+            assertTrue(records.get(3).getThrown() instanceof ClassCastException);
+            assertTrue(records.get(3).getMessage().startsWith("Micromegas bank 57640, crate 10103: invalid packed payload: "));
+        } finally {
+            logger.removeHandler(handler);
+        }
     }
 
     @Test(expected = IllegalArgumentException.class)

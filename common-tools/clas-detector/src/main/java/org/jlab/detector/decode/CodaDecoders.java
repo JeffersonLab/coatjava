@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -559,15 +560,23 @@ public class CodaDecoders {
         return entries;
     }
 
-    private static final Map<Integer, AtomicLong> MICROMEGAS_WARNINGS =
-            Map.of(57627, new AtomicLong(), 57640, new AtomicLong(), 57641, new AtomicLong());
+    // Issue counters per bank tag and crate, so that one noisy crate does not hide another.
+    private static final Map<Long, AtomicLong> MICROMEGAS_WARNINGS = new ConcurrentHashMap<>();
 
     private static void logMicromegasBank(int tag, int crate, String message) {
-        long count = MICROMEGAS_WARNINGS.get(tag).incrementAndGet();
+        logMicromegasBank(tag, crate, message, null);
+    }
+
+    // Logs the 1st, 2nd, 4th, 8th, ... issue of each tag and crate. Numbers are concatenated rather
+    // than passed as MessageFormat parameters, which would print them with digit grouping (57,640).
+    // Parse failures are logged at SEVERE with the exception attached, as before.
+    private static void logMicromegasBank(int tag, int crate, String message, Throwable cause) {
+        long key = ((long) tag << 32) | (crate & 0xffffffffL);
+        long count = MICROMEGAS_WARNINGS.computeIfAbsent(key, k -> new AtomicLong()).incrementAndGet();
         if ((count & (count - 1)) == 0) {
-            Logger.getLogger(CodaEventDecoder.class.getName()).log(Level.WARNING,
-                    "Micromegas bank {0}, crate {1}: {2} (issue count {3})",
-                    new Object[]{tag, crate, message, count});
+            Logger.getLogger(CodaEventDecoder.class.getName()).log(cause == null ? Level.WARNING : Level.SEVERE,
+                    "Micromegas bank " + tag + ", crate " + crate + ": " + message + " (issue count " + count + ")",
+                    cause);
         }
     }
 
@@ -641,7 +650,7 @@ public class CodaDecoders {
                 }
             }
         } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
-            logMicromegasBank(tag, crate, "invalid packed payload: " + ex.getMessage());
+            logMicromegasBank(tag, crate, "invalid packed payload: " + ex, ex);
         }
         return entries;
     }
@@ -709,7 +718,7 @@ public class CodaDecoders {
                 return entries;
 
             } catch (EvioException | IndexOutOfBoundsException | ClassCastException ex) {
-                logMicromegasBank(57627, crate, "invalid payload: " + ex.getMessage());
+                logMicromegasBank(57627, crate, "invalid payload: " + ex, ex);
             }
         }
         return entries;
