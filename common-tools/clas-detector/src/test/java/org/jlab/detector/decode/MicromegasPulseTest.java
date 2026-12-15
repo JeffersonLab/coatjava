@@ -171,6 +171,13 @@ public class MicromegasPulseTest {
             assertEquals(Level.SEVERE, records.get(3).getLevel());
             assertTrue(records.get(3).getThrown() instanceof ClassCastException);
             assertTrue(records.get(3).getMessage().startsWith("Micromegas bank 57640, crate 10103: invalid packed payload: "));
+
+            // Warnings do not hide a parse failure: crate 10101 already has three warnings, so a shared
+            // counter would be at 4 and 5 here; the failure must still be logged as the first of its kind.
+            assertTrue(decode(57640, "i,i,l,n(s,mc)", wrongTypes, 10101).isEmpty());
+            assertEquals(5, records.size());
+            assertEquals(Level.SEVERE, records.get(4).getLevel());
+            assertTrue(records.get(4).getMessage().endsWith("(issue count 1)"));
         } finally {
             logger.removeHandler(handler);
         }

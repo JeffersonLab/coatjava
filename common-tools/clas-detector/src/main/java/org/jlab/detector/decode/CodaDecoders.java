@@ -560,18 +560,19 @@ public class CodaDecoders {
         return entries;
     }
 
-    // Issue counters per bank tag and crate, so that one noisy crate does not hide another.
+    // Issue counters per bank tag, crate and kind (warning or parse failure), so that one noisy crate
+    // does not hide another and warnings do not hide a parse failure.
     private static final Map<Long, AtomicLong> MICROMEGAS_WARNINGS = new ConcurrentHashMap<>();
 
     private static void logMicromegasBank(int tag, int crate, String message) {
         logMicromegasBank(tag, crate, message, null);
     }
 
-    // Logs the 1st, 2nd, 4th, 8th, ... issue of each tag and crate. Numbers are concatenated rather
+    // Logs the 1st, 2nd, 4th, 8th, ... issue of each tag, crate and kind. Numbers are concatenated rather
     // than passed as MessageFormat parameters, which would print them with digit grouping (57,640).
     // Parse failures are logged at SEVERE with the exception attached, as before.
     private static void logMicromegasBank(int tag, int crate, String message, Throwable cause) {
-        long key = ((long) tag << 32) | (crate & 0xffffffffL);
+        long key = ((long) tag << 33) | (cause == null ? 0 : 1L << 32) | (crate & 0xffffffffL);
         long count = MICROMEGAS_WARNINGS.computeIfAbsent(key, k -> new AtomicLong()).incrementAndGet();
         if ((count & (count - 1)) == 0) {
             Logger.getLogger(CodaEventDecoder.class.getName()).log(cause == null ? Level.WARNING : Level.SEVERE,
