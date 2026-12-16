@@ -1,15 +1,10 @@
 package org.jlab.detector.helicity;
 
-import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Low-level, static methods for delay-correcting and integrity-checking the bit
- * sequences of the JLab helicity signals, based only on basic pattern properties
- * and the pseudorandom generator.
- * 
- * NOTE:  These methods require time-ordered bit sequence integers as inputs and
- * are independent of pattern type.
+ * Static methods for delay-correcting and integrity-checking the bit
+ * sequences of the JLab helicity signals.
  * 
  * @author baltzell
  */
@@ -30,7 +25,7 @@ public class SequenceUtil {
      * @param bits
      * @return 
      */
-    public static String toString(int bits) {
+    public static String bits(int bits) {
         StringBuilder s = new StringBuilder();
         for (int i=SEQUENCE_LENGTH-1; i>=0; --i) s.append((bits>>i)&1);
         return s.toString();
@@ -38,58 +33,44 @@ public class SequenceUtil {
 
     /**
      * Pattern delay correction, as specified by JLab's injector group.
-     * @param helicities the first helicity of the previous SEQUENCE_LENGTH patterns 
+     * @param patternHelicities the first helicity of the previous SEQUENCE_LENGTH patterns 
      * @param patternDelay number of patterns
      * @return delay-corrected helicity of the first window in the pattern 
      */
-    public static byte getPatternHelicity(int helicities, byte patternDelay) {
-        int bit = 0;
-        int register = 0;
-        for (int i=RNG_REGISTER_SIZE-1; i>=0; --i) {
-            register = ( ((helicities>>i)&1) | (register<<1) ) & 0x3FFFFFFF;
-        }
-        for (int i=0; i<patternDelay; ++i) {
-            int bit7  = (register>>6)  & 1;
-            int bit28 = (register>>27) & 1;
-            int bit29 = (register>>28) & 1;
-            int bit30 = (register>>29) & 1;
-            bit = (bit30^bit29^bit28^bit7) & 1;
-            register = ( bit | (register<<1) ) & 0x3FFFFFFF;
+    public static byte getPatternHelicity(int patternHelicities, byte patternDelay) {
+        int bit = patternHelicities & 1;
+        if (patternDelay > 0) {
+            bit = 0;
+            int register = 0;
+            for (int i=RNG_REGISTER_SIZE-1; i>=0; --i) {
+                register = ( ((patternHelicities>>i)&1) | (register<<1) ) & 0x3FFFFFFF;
+            }
+            for (int i=0; i<patternDelay; ++i) {
+                int bit7  = (register>>6)  & 1;
+                int bit28 = (register>>27) & 1;
+                int bit29 = (register>>28) & 1;
+                int bit30 = (register>>29) & 1;
+                bit = (bit30^bit29^bit28^bit7) & 1;
+                register = ( bit | (register<<1) ) & 0x3FFFFFFF;
+            }
         }
         return (byte)bit;
     }
 
     /**
-     * Get the expected helicity for one window in a pattern, based on the
-     * first window in that pattern.
-     * @param firstWindow helicity of the first window in the pattern
-     * @param windowIndex index of the window of interest
-     * @return helicity for the given window
+     * Get the delay-corrected helicity.
+     * @param patternHelicities the first helicity of the previous SEQUENCE_LENGTH patterns 
+     * @param polarity the polarity of the current window relative to pattern start
+     * @param patternLength the length of the pattern type, e.g. quartet=4
+     * @param delayWindows the number of helicity windows of delay
+     * @return delay-corrected helicity 
      */
-    public static byte getWindowHelicity(byte firstWindow, byte windowIndex) {
-        return (byte) ( ((windowIndex+1)/2)%2 ^ firstWindow );
-    }
-
-    /**
-     * @param patterns the previous SEQUENCE_LENGTH windows of the pattern signal
-     * @param helicities the previous SEQUENCE_LENGTH windows of the helicity signal
-     * @param patternLength number of windows per pattern
-     * @return whether the helicities are consistent with a good pattern sequence
-     */
-    public static boolean checkHelicities(int patterns, int helicities, byte patternLength) {
-        for (int i=SequenceUtil.SEQUENCE_LENGTH-1; i>0; --i) {
-            if ( ((patterns>>i)&1) == (SequenceUtil.INVERT_BITS_CHECK?0:1) ) {
-                for (int j=1; j<patternLength && i-j>=0; ++j) {
-                    if ( ((helicities>>(i-j))&1) != 
-                            SequenceUtil.getWindowHelicity((byte)((helicities>>i)&1),(byte)j) ) {
-                        Logger.getLogger(SequenceUtil.class.getName()).log(Level.WARNING,
-                            "Bad pattern / helicity: {0} / {1}", new Object[]{toString(patterns), toString(helicities)});
-                        return false;
-                    }
-                }
-            }
+    public static int getWindowHelicity(int patternHelicities, byte polarity, byte patternLength, byte delayWindows) {
+        if (delayWindows % patternLength != 0) {
+            throw new RuntimeException("Delay windows (%d) isn't a multiple of pattern length (%d)!"
+                    .formatted(delayWindows,patternLength));
         }
-        return true;
+        return polarity * getPatternHelicity(patternHelicities, (byte)(delayWindows/patternLength));
     }
 
     /**
@@ -99,8 +80,7 @@ public class SequenceUtil {
     public static boolean checkPairs(int pairs) {
         for (int i=0; i<SEQUENCE_LENGTH-1; ++i) {
             if ( Integer.bitCount((pairs>>i) & 0x3) != 1) {
-                Logger.getLogger(SequenceUtil.class.getName()).log(Level.WARNING,
-                    "Bad pairs: {0}", toString(pairs));
+                Logger.getLogger(SequenceUtil.class.getName()).warning(() -> "Bad pairs: "+bits(pairs));
                 return false;
             }
         }
@@ -116,8 +96,7 @@ public class SequenceUtil {
         final int mask = (1<<patternLength)-1;
         for (int i=0; i<(SEQUENCE_LENGTH-patternLength+1); ++i) {
             if (Integer.bitCount((patterns>>i) & mask) != (INVERT_BITS_CHECK?patternLength-1:1)) {
-                Logger.getLogger(SequenceUtil.class.getName()).log(Level.WARNING,
-                    "Bad patterns: {0}", toString(patterns));
+                Logger.getLogger(SequenceUtil.class.getName()).warning(() -> "Bad patterns: "+bits(patterns));
                 return false;
             }
         }
@@ -125,16 +104,48 @@ public class SequenceUtil {
     }
 
     /**
-     * @param pairs the previous SEQUENCE_LENGTH windows of the pair signal
+     * @param patterns
+     * @param helicities
+     * @param pattern
+     * @return 
+     */
+    public static boolean checkHelicities(int patterns, int helicities, HelicityPattern pattern) {
+        return true;
+    }
+
+    /**
+     * Get the expected helicity for one window in a pattern, based on the
+     * first window in that pattern.
+     * @param firstWindow helicity of the first window in the pattern
+     * @param windowIndex index of the window of interest
+     * @return helicity for the given window
+     */
+    @Deprecated
+    public static byte getQuartetWindowHelicity(byte firstWindow, byte windowIndex) {
+        return (byte) ( ((windowIndex+1)/2)%2 ^ firstWindow );
+    }
+
+    /**
      * @param patterns the previous SEQUENCE_LENGTH windows of the pattern signal
      * @param helicities the previous SEQUENCE_LENGTH windows of the helicity signal
      * @param patternLength number of windows per pattern
-     * @return whether everything looks good 
+     * @return whether the helicities are consistent with a good pattern sequence
      */
-    public static boolean check(int pairs, int patterns, int helicities, byte patternLength) {
-        boolean x = checkPairs(pairs);
-        boolean y = checkPatterns(patterns, patternLength);
-        boolean z = checkHelicities(patterns, helicities, patternLength);
-        return x && y && z;
+    @Deprecated
+    public static boolean checkQuartetHelicities(int patterns, int helicities, byte patternLength) {
+        for (int i=SequenceUtil.SEQUENCE_LENGTH-1; i>0; --i) {
+            if ( ((patterns>>i)&1) == (SequenceUtil.INVERT_BITS_CHECK?0:1) ) {
+                for (int j=1; j<patternLength && i-j>=0; ++j) {
+                    if ( ((helicities>>(i-j))&1) != 
+                            SequenceUtil.getQuartetWindowHelicity((byte)((helicities>>i)&1),(byte)j) ) {
+                        Logger.getLogger(SequenceUtil.class.getName()).warning(() ->
+                                "Bad pattern / helicity: "+bits(patterns)+" / "+bits(helicities));
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
+
 }

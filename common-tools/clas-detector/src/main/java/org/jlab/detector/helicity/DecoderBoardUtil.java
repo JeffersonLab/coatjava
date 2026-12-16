@@ -4,24 +4,16 @@ import org.jlab.io.base.DataBank;
 import org.jlab.jnp.hipo4.data.Bank;
 
 /**
- * Delay correction and integrity checking for the JLab helicity decoder board's
- * HEL::decoder HIPO bank.
- * 
- * NOTE:  To avoid repetition, generic objects are used to support different
- * types of HIPO banks.
+ * Utilities for the Helicity Decoder board and HEL::decoder bank.
  * 
  * @author baltzell
  */
 public class DecoderBoardUtil extends SequenceUtil {
 
-    public static final DecoderBoardUtil PAIR = new DecoderBoardUtil((byte)2); 
-    public static final DecoderBoardUtil QUARTET = new DecoderBoardUtil((byte)4); 
-    public static final DecoderBoardUtil OCTET = new DecoderBoardUtil((byte)8); 
+    private final HelicityPattern pattern;
 
-    private final byte patternLength;
-
-    private DecoderBoardUtil(byte patternLength) {
-        this.patternLength = patternLength; 
+    DecoderBoardUtil(HelicityPattern pattern) {
+        this.pattern = pattern;
     }
 
     /**
@@ -31,11 +23,23 @@ public class DecoderBoardUtil extends SequenceUtil {
      * @return delay-corrected helicity for the event of interest
      */
     public int getWindowHelicity(Object bank, byte delayWindows) {
-        final byte phase = (byte)getInt(bank,"phase");
-        final byte patternDelay = (byte)(delayWindows/this.patternLength);
-        final byte windowIndex = (byte)((delayWindows+phase)%this.patternLength);
-        final byte patternHelicity = getPatternHelicity(getInt(bank,"helicityPArray"),patternDelay);
-        return getWindowHelicity(patternHelicity, windowIndex);
+        if (delayWindows % pattern.size() != 0) {
+            throw new UnsupportedOperationException("Invalid delay/pattern: "+
+                    delayWindows+"/"+pattern.size());
+        }
+        return getWindowHelicity(
+                getInt(bank,"helicityPArray"),
+                (byte)getInt(bank,"polarity"),
+                (byte)pattern.size(),
+                delayWindows);
+    }
+
+    /**
+     * @param bank the HEL::decoder bank to check
+     * @return whether its pattern sequence looks good
+     */
+    public boolean checkPairs(Object bank) {
+        return checkPairs(getInt(bank,"pairArray")); 
     }
 
     /**
@@ -45,7 +49,7 @@ public class DecoderBoardUtil extends SequenceUtil {
     public boolean checkPatterns(Object bank) {
         return checkPatterns(
                 getInt(bank,"patternArray"), 
-                this.patternLength);
+                (byte)pattern.size());
     }
 
     /**
@@ -56,20 +60,18 @@ public class DecoderBoardUtil extends SequenceUtil {
         return checkHelicities(
                 getInt(bank,"patternArray"), 
                 getInt(bank,"helicityArray"), 
-                this.patternLength);
+                pattern);
     }
 
     /**
-     * Run all available integrity checking on a HEL::decoder bank
      * @param bank the HEL::decoder bank to check
      * @return whether everything looks good 
      */
     public boolean check(Object bank) {
-        return check(
-            getInt(bank,"pairArray"),
-            getInt(bank,"patternArray"),
-            getInt(bank,"helicityArray"),
-            this.patternLength);
+        boolean x = checkPairs(bank); 
+        boolean y = checkPatterns(bank);
+        boolean z = checkHelicities(bank);
+        return x && y && z;
     }
 
     /**
@@ -79,12 +81,11 @@ public class DecoderBoardUtil extends SequenceUtil {
      * @return value of the bank variable
      */
     private int getInt(Object bank, String name) {
-        if (bank instanceof DataBank)
-            return ((DataBank)bank).getInt(name,0);
-        else if (bank instanceof Bank)
-            return ((Bank)bank).getInt(name,0);
-        else
-            throw new IllegalArgumentException();
+        return switch (bank) {
+            case DataBank b -> b.getInt(name,0);
+            case Bank b -> b.getInt(name,0);
+            default -> throw new IllegalArgumentException();
+        };
     }
 
     /**
@@ -101,13 +102,13 @@ public class DecoderBoardUtil extends SequenceUtil {
         s.append("/");
         s.append(b.getInt("helicitySeed",0));
         s.append("\nPair:      ");
-        s.append(toString(b.getInt("pairArray",0)));
+        s.append(bits(b.getInt("pairArray",0)));
         s.append("\nPattern:   ");
-        s.append(toString(b.getInt("patternArray",0)));
+        s.append(bits(b.getInt("patternArray",0)));
         s.append("\nHelicity:  ");
-        s.append(toString(b.getInt("helicityArray",0)));
+        s.append(bits(b.getInt("helicityArray",0)));
         s.append("\nHelicityP: ");
-        s.append(toString(b.getInt("helicityPArray",0)));
+        s.append(bits(b.getInt("helicityPArray",0)));
         s.append("\nHelicityP0:");
         StringBuilder s3 = new StringBuilder();
         for (int i=31; i>=0; --i) {

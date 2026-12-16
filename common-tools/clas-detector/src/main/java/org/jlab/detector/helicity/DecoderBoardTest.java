@@ -25,6 +25,7 @@ public class DecoderBoardTest {
             Bank online = new Bank(reader.getSchemaFactory().getSchema("HEL::online"));
             Bank config = new Bank(reader.getSchemaFactory().getSchema("RUN::config"));
             //Bank compare = new Bank(writer.getSchemaFactory().getSchema("hel"));
+            DecoderBoardUtil quartet = new DecoderBoardUtil(HelicityPattern.QUARTET);
             int n=0;
             while (reader.hasNext()) {
                 reader.nextEvent(event);
@@ -41,7 +42,7 @@ public class DecoderBoardTest {
                     //e.write(compare);
                     //if (outputFile != null) writer.addEvent(e,event.getEventTag());
                     System.out.println(DecoderBoardUtil.toString(decoder));
-                    if (!DecoderBoardUtil.QUARTET.check(decoder)) {
+                    if (!quartet.check(decoder)) {
                         System.out.println(DecoderBoardUtil.toString(decoder));
                         ++n;
                     }//System.out.println(hsm.search(event));
