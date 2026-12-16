@@ -15,7 +15,7 @@
         {"name":"trkingStat",     "type":"B", "info":"tracking status"},
         {"name":"clusterID",      "type":"S", "info":"associated cluster ID"},
         {"name":"trkID",          "type":"S", "info":"associated track ID"},
-        {"name":"status",         "type":"B", "info":"status (0=good)"}
+        {"name":"status",         "type":"B", "info":"status; bit0=CCDB (0 for good, others for bad)"}
         ]
   },
   {

@@ -52,7 +52,8 @@ public class CLASDecoder4 extends CLASDecoder {
         int  recordsize = parser.getOption("-b").intValue();
         int debug = parser.getOption("-d").intValue();
 
-        CLASDecoder decoder = new CLASDecoder(developmentMode);
+        CLASDecoder decoder = new CLASDecoder(developmentMode,
+                parser.getOption("-V").getValue(), parser.getOption("-x").getValue());
 
         decoder.setDebugMode(debug);
 
@@ -76,11 +77,6 @@ public class CLASDecoder4 extends CLASDecoder {
         if(nrun>0){
             decoder.setRunNumber(nrun,true);
         }
-
-        if (parser.getOption("-x").getValue() != null)
-            decoder.detectorDecoder.setTimestamp(parser.getOption("-x").stringValue());
-        if (parser.getOption("-v").getValue() != null)
-            decoder.detectorDecoder.setVariation(parser.getOption("-v").stringValue());
 
         // Store all helicity readings, ordered by timestamp:
         TreeSet<HelicityState> helicityReadings = new TreeSet<>();

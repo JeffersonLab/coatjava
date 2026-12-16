@@ -57,7 +57,7 @@ public class RecoBankReader {
                 int clusterId  = bank.getShort(BST_Hits.clusterID, i);
                 int trackId    = bank.getShort(BST_Hits.trkID, i);
                 int trkStatus  = bank.getByte(BST_Hits.trkingStat, i);
-                int status     = bank.getByte(BST_Hits.status, i);
+                byte status     = bank.getByte(BST_Hits.status, i);
                 Hit hit = new Hit(DetectorType.BST, BMTType.UNDEFINED, sector, layer, new Strip(strip, energy, time));
                 hit.getStrip().setLine(Geometry.getInstance().getSVT().getStrip(layer, sector, strip));
                 hit.getStrip().setModule(Geometry.getInstance().getSVT().getModule(layer, sector));
@@ -94,7 +94,7 @@ public class RecoBankReader {
                 int clusterId  = bank.getShort(BMT_Hits.clusterID, i);
                 int trackId    = bank.getShort(BMT_Hits.trkID, i);
                 int trkStatus  = bank.getByte(BMT_Hits.trkingStat, i);
-                int status     = bank.getByte(BMT_Hits.status, i);
+                byte status     = bank.getByte(BMT_Hits.status, i);
                 Hit hit = new Hit(DetectorType.BMT, BMTGeometry.getDetectorType(layer), sector, layer, new Strip(strip, energy, time));
                 hit.getStrip().setStatus(status);
                 hit.setId(id);
