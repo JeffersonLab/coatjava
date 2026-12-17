@@ -225,7 +225,7 @@ public class ModeAHDC extends HipoExtractor  {
             p.binMax = (saturatedBins.getFirst() + saturatedBins.getLast())/2; // default value, we take the middle of the saturation plateau
             p.time = p.binMax*this.samplingTime;
             // Use empirical formula
-            p.adcMax = -16.371574f + 191.277306f*p.slopeMax;
+            p.adcMax = -23.095557f + 200.129443f*p.slopeMax;
         }
 
         /// --- Compute integral
