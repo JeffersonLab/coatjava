@@ -100,6 +100,10 @@ public class DetectorDataDgtz implements Comparable<DetectorDataDgtz> {
     public ADCData getADCData(int index){
         return this.adcStore.get(index);
     }
+
+    void removeADCData(int index) {
+        adcStore.remove(index);
+    }
     
     public TDCData getTDCData(int index){
         return this.tdcStore.get(index);
