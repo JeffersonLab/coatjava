@@ -105,9 +105,9 @@ public class SequenceUtil {
     }
 
     /**
-     * @param patterns
-     * @param helicities
-     * @param pattern
+     * @param patterns the previous SEQUENCE_LENGTH windows of the pattern signal
+     * @param helicities the previous SEQUENCE_LENGTH windows of the helicity signal
+     * @param pattern the pattern type
      * @return whether they're consistent with a good pattern sequence
      */
     public static boolean checkHelicities(int patterns, int helicities, HelicityPattern pattern) {
@@ -125,11 +125,11 @@ public class SequenceUtil {
                     }
                     if (patternEnd == 0) return false;
                 }
-                int mask = 1 >> (patternStart-patternEnd) - 1;
+                int mask = (1 << (patternStart-patternEnd+1)) - 1;
                 int hel = (helicities >> patternEnd) & mask;
-                int seq = ((int)pattern.sequence() >> patternEnd) & mask;
-                if ( (hel ^ seq) != 0 && (hel ^ ~seq) != 0 ) return false;
-                i = patternEnd + 1;
+                int seq = (int)pattern.sequence() >> (pattern.size() - (patternStart-patternEnd+1));
+                if ( ((hel ^ seq) & mask) != 0 && ((hel ^ ~seq) & mask) != 0 ) return false;
+                i = patternEnd - 1;
             }
         }
         return true;
@@ -168,6 +168,12 @@ public class SequenceUtil {
             }
         }
         return true;
+    }
+
+    public static void main(String[] args) {
+        System.err.println(checkPairs(0b10101010101010101010101010101010));
+        System.err.println(checkPatterns(0b10001000100010001000100010001000, (byte)HelicityPattern.QUARTET.size()));
+        System.err.println(checkHelicities(0b10001000, 0b01101001, HelicityPattern.QUARTET));
     }
 
 }

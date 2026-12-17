@@ -32,7 +32,7 @@ public enum HelicityPattern {
                 sequence = 0b10;
             }
             case QUARTET -> {
-                length = 2;
+                length = 4;
                 sequence = 0b1001;
             }
             case OCTET -> {
