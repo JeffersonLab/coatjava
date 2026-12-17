@@ -27,46 +27,46 @@ public enum HelicityPattern {
     private HelicityPattern(int value) {
         this.value = value;
         switch (this) {
-            case PAIR:
+            case PAIR -> {
                 length = 2;
                 sequence = 0b10;
-                break;
-            case QUARTET:
+            }
+            case QUARTET -> {
                 length = 2;
                 sequence = 0b1001;
-                break;
-            case OCTET:
+            }
+            case OCTET -> {
                 length = 8;
                 sequence = 0b10010110;
-                break;
-            case TOGGLE:
+            }
+            case TOGGLE -> {
                 length = 2;
                 sequence = 0b10;
-                break;
-            case THUEMORSE32:
+            }
+            case THUEMORSE32 -> {
                 length = 32;
                 sequence = 0b01101001100101101001011001101001;
-                break;
-            case OCTOQUAD:
+            }
+            case OCTOQUAD -> {
                 length = 32;
                 sequence = 0b10011001100110010110011001100110;
-                break;
-            case THUEMORSE64:
+            }
+            case THUEMORSE64 -> {
                 length = 64;
                 sequence = 0b1001011001101001011010011001011001101001100101101001100101101001L;
-                break;
-            case SIXTEENQUAD:
+            }
+            case SIXTEENQUAD -> {
                 length = 64;
                 sequence = 0b1001100101100110100110010110011010011001011001101001100101100110L;
-                break;
-            case THIRTYTWOPAIR:
+            }
+            case THIRTYTWOPAIR -> {
                 length = 64;
                 sequence = 0b1010101010101010101010101010101010101010101010101010101010101010L;
-                break;
-            default:
+            }
+            default -> {
                 length = 0;
                 sequence = 0;
-                break;
+            }
         }
     }
 

@@ -23,10 +23,6 @@ public class DecoderBoardUtil extends SequenceUtil {
      * @return delay-corrected helicity for the event of interest
      */
     public int getWindowHelicity(Object bank, byte delayWindows) {
-        if (delayWindows % pattern.size() != 0) {
-            throw new UnsupportedOperationException("Invalid delay/pattern: "+
-                    delayWindows+"/"+pattern.size());
-        }
         return getWindowHelicity(
                 getInt(bank,"helicityPArray"),
                 (byte)getInt(bank,"polarity"),
@@ -80,7 +76,7 @@ public class DecoderBoardUtil extends SequenceUtil {
      * @param name name of its variable to get
      * @return value of the bank variable
      */
-    private int getInt(Object bank, String name) {
+    private static int getInt(Object bank, String name) {
         return switch (bank) {
             case DataBank b -> b.getInt(name,0);
             case Bank b -> b.getInt(name,0);

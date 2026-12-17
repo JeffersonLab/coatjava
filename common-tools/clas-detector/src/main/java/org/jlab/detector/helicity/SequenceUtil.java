@@ -65,12 +65,13 @@ public class SequenceUtil {
      * @param delayWindows the number of helicity windows of delay
      * @return delay-corrected helicity 
      */
-    public static int getWindowHelicity(int patternHelicities, byte polarity, byte patternLength, byte delayWindows) {
+    public static byte getWindowHelicity(int patternHelicities, byte polarity, byte patternLength, byte delayWindows) {
         if (delayWindows % patternLength != 0) {
-            throw new RuntimeException("Delay windows (%d) isn't a multiple of pattern length (%d)!"
+            throw new UnsupportedOperationException(
+                    "Delay windows (%d) isn't a multiple of pattern length (%d)!"
                     .formatted(delayWindows,patternLength));
         }
-        return polarity * getPatternHelicity(patternHelicities, (byte)(delayWindows/patternLength));
+        return (byte)(polarity * getPatternHelicity(patternHelicities, (byte)(delayWindows/patternLength)));
     }
 
     /**
@@ -107,9 +108,30 @@ public class SequenceUtil {
      * @param patterns
      * @param helicities
      * @param pattern
-     * @return 
+     * @return whether they're consistent with a good pattern sequence
      */
     public static boolean checkHelicities(int patterns, int helicities, HelicityPattern pattern) {
+        for (int i=SEQUENCE_LENGTH-1; i>=0 ; i--) {
+            if ( (patterns & (1<<i)) != 0) {
+                final int patternStart = i;
+                int patternEnd = 0;
+                if (pattern.size() < patternStart+1) {
+                    for (int j=i-1; j>=0; j--) {
+                        if ( (patterns & (1<<j)) != 0) {
+                            if (i-j != pattern.size()) return false;
+                            patternEnd = j+1;
+                            break;
+                        }
+                    }
+                    if (patternEnd == 0) return false;
+                }
+                int mask = 1 >> (patternStart-patternEnd) - 1;
+                int hel = (helicities >> patternEnd) & mask;
+                int seq = ((int)pattern.sequence() >> patternEnd) & mask;
+                if ( (hel ^ seq) != 0 && (hel ^ ~seq) != 0 ) return false;
+                i = patternEnd + 1;
+            }
+        }
         return true;
     }
 
@@ -133,8 +155,8 @@ public class SequenceUtil {
      */
     @Deprecated
     public static boolean checkQuartetHelicities(int patterns, int helicities, byte patternLength) {
-        for (int i=SequenceUtil.SEQUENCE_LENGTH-1; i>0; --i) {
-            if ( ((patterns>>i)&1) == (SequenceUtil.INVERT_BITS_CHECK?0:1) ) {
+        for (int i=SEQUENCE_LENGTH-1; i>0; --i) {
+            if ( ((patterns>>i)&1) == (INVERT_BITS_CHECK?0:1) ) {
                 for (int j=1; j<patternLength && i-j>=0; ++j) {
                     if ( ((helicities>>(i-j))&1) != 
                             SequenceUtil.getQuartetWindowHelicity((byte)((helicities>>i)&1),(byte)j) ) {
