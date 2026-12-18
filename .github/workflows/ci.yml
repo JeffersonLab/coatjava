@@ -273,7 +273,7 @@ jobs:
       - name: untar build
         run: tar xzf coatjava.tar.gz
       - name: spotbugs
-        run: ./build-coatjava.sh --spotbugs --no-maps --no-progress -T${{ env.nthreads }}
+        run: ./build-coatjava.sh --spotbugs --no-maps --no-progress -T4
 
   test_decoder:
     needs: [ build, download_test_data ]
