@@ -71,7 +71,7 @@ public class SequenceUtil {
                     "Delay windows (%d) isn't a multiple of pattern length (%d)!"
                     .formatted(delayWindows,patternLength));
         }
-        return (byte)(polarity * getPatternHelicity(patternHelicities, (byte)(delayWindows/patternLength)));
+        return (byte)(polarity ^ getPatternHelicity(patternHelicities, (byte)(delayWindows/patternLength)));
     }
 
     /**
@@ -129,7 +129,7 @@ public class SequenceUtil {
                 int hel = (helicities >> patternEnd) & mask;
                 int seq = (int)pattern.sequence() >> (pattern.size() - (patternStart-patternEnd+1));
                 if ( ((hel ^ seq) & mask) != 0 && ((hel ^ ~seq) & mask) != 0 ) return false;
-                i = patternEnd - 1;
+                i = patternEnd;
             }
         }
         return true;

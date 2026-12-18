@@ -12,7 +12,7 @@ public class DecoderBoardUtil extends SequenceUtil {
 
     private final HelicityPattern pattern;
 
-    DecoderBoardUtil(HelicityPattern pattern) {
+    public DecoderBoardUtil(HelicityPattern pattern) {
         this.pattern = pattern;
     }
 
