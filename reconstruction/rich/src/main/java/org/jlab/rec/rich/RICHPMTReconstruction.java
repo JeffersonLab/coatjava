@@ -2,7 +2,9 @@ package org.jlab.rec.rich;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.evio.EvioDataBank;
@@ -11,6 +13,7 @@ import org.jlab.io.hipo.HipoDataEvent;
 
 import javax.swing.JFrame;
 import org.jlab.detector.banks.RawDataBank;
+import org.jlab.detector.base.DetectorDescriptor;
 import org.jlab.groot.graphics.EmbeddedCanvas;
 import org.jlab.groot.data.H1F;
 import org.jlab.groot.data.H2F;
@@ -176,17 +179,52 @@ public class RICHPMTReconstruction {
         int debugMode = 0;
         if(debugMode>=2) System.out.println("Getting raw edges from RICH:tdc bank");
 
-        ArrayList<RICHEdge>  edges = new ArrayList<RICHEdge>();
+        if(!event.hasBank("RICH::tdc") && event.hasBank("RICH::calib")) {
+            Map<Integer,Integer> hits = new LinkedHashMap<>();
+            DataBank calib = event.getBank("RICH::calib");
+            for(int i=0; i<calib.rows(); i++) {
+                int hindex = calib.getShort("hindex", i);
+                if(!hits.containsKey(hindex)) hits.put(hindex, i);
+            }
+
+            DataBank tdc = event.createBank("RICH::tdc", 2*hits.size());
+
+            for(int i : hits.values()) {
+
+                int sector = calib.getByte( "sector", i);
+                int pmt    = calib.getShort("pmt", i);
+                int anode  = calib.getShort("anode", i);
+                int layer  = richgeo.getTile(pmt);
+                int channel = richgeo.getChannel(pmt, anode);
+                int tdc1   = (int) calib.getFloat("rawtime", i);
+                int tdc0   = tdc1 + calib.getShort("duration", i);
+
+                for(int iedge=1; iedge>=0; iedge--) {
+                    tdc.setByte("sector", i*2+iedge, (byte) sector);
+                    tdc.setByte("layer",  i*2+iedge, (byte) layer);
+                    tdc.setShort("component", i*2+iedge, (short) channel);
+                    tdc.setByte("order", i*2+iedge, (byte) iedge);
+                    tdc.setInt("TDC", i*2+iedge, iedge==0 ? tdc0 : tdc1);
+                }
+            }
+            event.appendBank(tdc);
+        }
+
+
+        ArrayList<RICHEdge>  edges = new ArrayList<>();
+        
         if(event.hasBank("RICH::tdc")==true) {
             RawDataBank bankDGTZ = new RawDataBank("RICH::tdc");
             bankDGTZ.read(event);
             int nrows = bankDGTZ.rows();
+
             for(int row = 0; row < nrows; row++){
                 int isector     = bankDGTZ.getByte("sector",row);
                 int ilayer      = bankDGTZ.getByte("layer",row);
                 int icomponent  = bankDGTZ.getShort("component",row);
                 int iorder      = bankDGTZ.trueOrder(row);
                 int itdc        = bankDGTZ.getInt("TDC",row);
+
                 if(ilayer<0)ilayer=ilayer+256;
 		if(debugMode>=2)System.out.print(" --> Edge "+row+" sec "+isector+" lay "+ilayer+" comp "+icomponent+" order "+iorder+" tdc "+itdc+"\n");
                 if(itdc!=-1){
