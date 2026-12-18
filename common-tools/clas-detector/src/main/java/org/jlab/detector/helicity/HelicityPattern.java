@@ -32,12 +32,12 @@ public enum HelicityPattern {
                 sequence = 0b10;
             }
             case QUARTET -> {
-                length = 2;
+                length = 4;
                 sequence = 0b1001;
             }
             case OCTET -> {
                 length = 8;
-                sequence = 0;
+                sequence = 0b10010110;
             }
             case TOGGLE -> {
                 length = 2;
@@ -49,19 +49,19 @@ public enum HelicityPattern {
             }
             case OCTOQUAD -> {
                 length = 32;
-                sequence = 0;
+                sequence = 0b10011001100110010110011001100110;
             }
             case THUEMORSE64 -> {
                 length = 64;
-                sequence = 0;
+                sequence = 0b1001011001101001011010011001011001101001100101101001100101101001L;
             }
             case SIXTEENQUAD -> {
                 length = 64;
-                sequence = 0;
+                sequence = 0b1001100101100110100110010110011010011001011001101001100101100110L;
             }
             case THIRTYTWOPAIR -> {
                 length = 64;
-                sequence = 0;
+                sequence = 0b1010101010101010101010101010101010101010101010101010101010101010L;
             }
             default -> {
                 length = 0;
