@@ -13,6 +13,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Logger;
+import org.jlab.detector.base.DetectorType;
+import org.jlab.detector.base.GeometryFactory;
 
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.geom.detector.alert.AHDC.AlertDCDetector;
@@ -46,10 +48,8 @@ public class AHDCEngine extends ReconstructionEngine {
 
     @Override
     public void detectorChanged(int run) {
-        DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
-        cp.loadTable("/geometry/alert/ahdc/layer_alignment");
-        cp.loadTable("/geometry/alert/ahdc/wire_alignment");
-        AHDCdet = (new AlertDCFactory()).createDetectorCLAS(cp);
+        AHDCdet = (new AlertDCFactory()).createDetectorCLAS(
+                GeometryFactory.getConstants(DetectorType.AHDC, run, "default"));
     }
 
     @Override
