@@ -9,22 +9,79 @@ package org.jlab.detector.helicity;
  */
 public enum HelicityPattern {
 	
-    UDF     ( -1 ),
-    PAIR    ( 0 ),
-    QUARTET ( 1 ),
-    OCTET   ( 2 ),
-    TOGGLE  ( 3 );
+    UDF           (-1 ),
+    PAIR          ( 0 ),
+    QUARTET       ( 1 ),
+    OCTET         ( 2 ),
+    TOGGLE        ( 3 ),
+    THUEMORSE32   ( 4 ),
+    OCTOQUAD      ( 5 ),
+    THUEMORSE64   ( 8 ),
+    SIXTEENQUAD   ( 9 ),
+    THIRTYTWOPAIR ( 10 );
 
     private final int value;
+    private final int length;
+    private final long sequence;
 
     private HelicityPattern(int value) {
-        this.value=value;
+        this.value = value;
+        switch (this) {
+            case PAIR -> {
+                length = 2;
+                sequence = 0b10;
+            }
+            case QUARTET -> {
+                length = 2;
+                sequence = 0b1001;
+            }
+            case OCTET -> {
+                length = 8;
+                sequence = 0;
+            }
+            case TOGGLE -> {
+                length = 2;
+                sequence = 0b10;
+            }
+            case THUEMORSE32 -> {
+                length = 32;
+                sequence = 0b01101001100101101001011001101001;
+            }
+            case OCTOQUAD -> {
+                length = 32;
+                sequence = 0;
+            }
+            case THUEMORSE64 -> {
+                length = 64;
+                sequence = 0;
+            }
+            case SIXTEENQUAD -> {
+                length = 64;
+                sequence = 0;
+            }
+            case THIRTYTWOPAIR -> {
+                length = 64;
+                sequence = 0;
+            }
+            default -> {
+                length = 0;
+                sequence = 0;
+            }
+        }
     }
 
     public byte value() {
-        return (byte)this.value;
+        return (byte)value;
     }
 
+    public int size() {
+        return length;
+    }
+
+    public long sequence() {
+        return sequence;
+    }
+    
     public static HelicityPattern create(byte value) {
         for(HelicityPattern hp: HelicityPattern.values()) {
             if (hp.value() == value) return hp;
