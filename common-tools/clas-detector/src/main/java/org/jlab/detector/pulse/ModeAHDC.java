@@ -36,18 +36,12 @@ public class ModeAHDC extends HipoExtractor  {
     //For the CFD algo
     private final int binDelayCFD = 5;
     private final float fractionCFD = 0.5f;
-    //Number of samples defining the baseline
-    private final int nBaselineSamples = 4;
-    //threshold for the slope to consider part of a wf flat
-    private final int flateness = 200;
-    //ADC offset to be considered as the default baseline
-    private final float defaultBaseline = 300;
     // dream clock for fine timestamp correction
     private final float dream_clock = 8.0f;
     
     //Waveform types:
     //wfType 6 ⇒ too small (nsamples <= 10)
-    //wfType 5 ⇒ decreasing baseline (or leadingEdgeTime fails)
+    //wfType 5 ⇒ missing leading edge
     //wfType 4 ⇒ bad ToT (ToT < 300)
     //wfType 3 ⇒ pileUp // TO BE DONE
     //wfType 2 ⇒ bad trailingEdgeTime
@@ -59,54 +53,64 @@ public class ModeAHDC extends HipoExtractor  {
     private static class AHDCPulse extends Pulse {
         private long time_ZS;
         private int binMax;
+        private int binMin;
         private int numberOfBins;
         private int effectiveNumberOfBins;
         private short[] samples;
+        private float[] samplesCorr; // samples after baseline subtraction
+        private float slopeMax;
+        private int slopeMaxBin;
+        private float fittedPedestalBin;
     }
     
     /**
      *
      */
-    public void preProcess(AHDCPulse p) {
-        assignValidType(0, p);
+    public void checkTheNumberOfBins(AHDCPulse p) {
+        assignValidType(0, p); // default classification
         p.numberOfBins = p.samples.length;
         // check if the signal is too short
-        int countNotZeros = 0;
-        boolean FirstNonZeroFromTheTailReached = false;
+        int countNonZeros = 0;
+        boolean FirstNonZeroReached = false;
         for (int i = p.samples.length-1; i >= 0; i--) {
             if (p.samples[i] > 0) {
-                countNotZeros++;
-                if (!FirstNonZeroFromTheTailReached) {
-                    FirstNonZeroFromTheTailReached = true;
+                countNonZeros++;
+                if (!FirstNonZeroReached) {
+                    FirstNonZeroReached = true;
                     p.effectiveNumberOfBins = i+1; // this value can be identified as the effective number of bins
                 }
             }
         }
-        if (countNotZeros <= 10) assignInvalidType(p);
+        if (countNonZeros <= 10) assignInvalidType(p);
     }
-    
+
     /**
-     * This method computes the waveform baseline
-     * from the average of the first few samples
+     * Formulas taken from fitParabolic in common-tools/clas-detector/src/main/java/org/jlab/detector/decode/MVTFitter.java
+     * @param x
+     * @param y
+     * @return {xpeak, ypeak, A, B, C} where y = f(x) = A*x*x + B*x + C
      */
-    public void baselineComputation(AHDCPulse p)
-    {
-        //Default baseline
-        float adcOffset = 0;
-        
-        //Check if the wf has sufficient length, if not it is invalid
-        if (p.numberOfBins >= this.nBaselineSamples+1){
-            
-            //The baseline is the average of the first few samples
-            for(int i=0; i<this.nBaselineSamples;i++){
-                adcOffset += p.samples[i];
-            }
-            adcOffset = adcOffset/this.nBaselineSamples;
+    public float[] parabolicInterpolation(float[] x, float[] y) {
+        if (x.length == y.length && x.length ==3) {
+            float y1 = y[0];
+            float y2 = y[1];
+            float y3 = y[2];
+            float x1 = x[0];
+            float x2 = x[1];
+            float x3 = x[2];
+            float denom = (x1 - x2) * (x1 - x3) * (x2 - x3);
+            float A = (x3 * (y2 - y1) + x2 * (y1 - y3) + x1 * (y3 - y2)) / denom;
+            float B = (x3 * x3 * (y1 - y2) + x2 * x2 * (y3 - y1) + x1 * x1 * (y2 - y3)) / denom;
+            float C = (x2 * x3 * (x2 - x3) * y1 + x3 * x1 * (x3 - x1) * y2 + x1 * x2 * (x1 - x2) * y3) / denom;
+            float xpeak = -B / (2 * A);
+            float ypeak = C - B * B / (4 * A);
+            float[] result = {xpeak, ypeak, A, B, C};
+            return result;
+        } else {
+            return  null;
         }
-        else {this.assignInvalidType(p);}//invalid, too short wf
-        p.pedestal = adcOffset;
     }
-    
+        
     /**
      * This method assigns a new type to the waveform
      * by checking if another more restrictive type had already
@@ -123,94 +127,114 @@ public class ModeAHDC extends HipoExtractor  {
     }
     
     /**
-     * This method assigns an invalid type (-1) to the waveform
+     * This method assigns an invalid type (6) to the waveform
      */
     public void assignInvalidType(AHDCPulse p){
         p.wftype = 6;
     }
     
     /**
-     * This method subtracts the baseline,
+     * This method computes the baseline,
+     * determines the signal after baseline subtraction,
      * computes the max ADC and corresponding time
-     * and the integral of the wf
+     * and the integral of the waveform
      *
      * @return an int for status
      *
      */
     public int waveformADCProcessing(AHDCPulse p)
     {
-        //int numberOfBins = this.samples.length;
         
-        //Initialize to dummy values
-        p.adcMax = -99;
-        p.binMax = -99;
-        
-        //For invalid wf, dummy values kept
-        //if(this.pulse.wftype == 6) return 0;
-        
-        //Checking for saturation
-        int nsaturating = 0;
-        int maxNsaturating = 0;
-        //beginning and end of the saturation plateau
-        int startPlateau = -99;
-        int endPlateau = -99;
-        
-        //Looping through samples
-        for (int bin = 0; bin < p.numberOfBins; bin++){
-            //Baseline subtraction
-            p.samples[bin] = (short) Math.max(p.samples[bin] - p.pedestal, 0);
-            //Look for maximum
-            if ((p.adcMax < p.samples[bin]) && (bin >= nBaselineSamples)) { // the max should not be in the baseline
-                p.adcMax = p.samples[bin];
+        // Find the maximum
+        p.binMax = 0;
+        int smax = 0;
+        for (int bin = 0; bin < p.numberOfBins; bin++) {
+            if (p.samples[bin] > smax) {
+                smax = p.samples[bin];
                 p.binMax = bin;
             }
-            //Integration
-            p.integral += p.samples[bin];
-            
-            //Check for saturation: if the sample exceeds the ths
-            //and if it belongs to a group of saturating samples
-            if(p.samples[bin]>(this.ADC_LIMIT-p.pedestal)){
-                //if this is the first sample saturating, start a new plateau
-                if(nsaturating==0) startPlateau = bin;
-                //else continue the plateau
-                else endPlateau = bin;
-                nsaturating++;
-                //we store the maximum length of consecutive saturating samples
-                if(nsaturating>maxNsaturating) maxNsaturating = nsaturating;
+        }
+
+        // Find the minimum prior the maximum
+        p.binMin = p.binMax;
+        int smin = smax;
+        for (int bin = p.binMax-1; bin >= 0; bin--) {
+            if (p.samples[bin] < smin) {
+                smin = p.samples[bin];
+                p.binMin = bin;
             }
-            else nsaturating = 0;//this sample is not in a row of saturating samples
+        }
+
+        /// --- Compute the pedestal using a fit of 3 points around the minimum
+        p.pedestal = p.samples[p.binMin]; // default value
+        p.fittedPedestalBin = p.binMin; // default value
+        if (p.binMin > 0 && p.binMin < p.numberOfBins-1) {
+            float[] x = {p.binMin-1, p.binMin, p.binMin+1};
+            float[] y = {p.samples[p.binMin-1], p.samples[p.binMin], p.samples[p.binMin+1]};
+            float[] r = parabolicInterpolation(x, y);
+            p.pedestal = r[1]; 
+            p.fittedPedestalBin = r[0];
         }
         
-        //Saturating samples: if the number of consecutive saturating samples
-        //is greater than the limit, we consider the wf saturated
-        if(maxNsaturating>=this.consecutiveSaturatingSamples){
-            this.assignValidType(1, p);
-            //The time is taken as the middle of the plateau
-            p.binMax = (startPlateau + endPlateau)/2;
+        /// --- Check if the signal saturates
+        ArrayList<Integer> saturatedBins = new ArrayList<>();
+        for (int bin = 0; bin < p.numberOfBins; bin++) {
+            if (p.samples[bin] > ADC_LIMIT) {
+                saturatedBins.add(bin);
+            }
         }
-        
-        //Define the pulse time as the peak time
-        p.time = (p.binMax + p.time_ZS)*this.samplingTime;
-
-        // Compute adcMax
-        if (p.adcMax == 0) { 
-            assignValidType(5, p);
-            return 0;
-        } // classification before the fit
-
-
-        //If there are 2*npts+1 points around the peak
-        //(if the peak is not at an edge of the window)
-        //Then the peak ADC value is revisited to be the average of these
-        //TO DO: just use the adcmax???
-        int npts = 1;
-        if ((p.binMax - npts >= 0) && (p.binMax + npts <= p.numberOfBins - 1)){
-            p.adcMax = 0;
-            for (int bin = p.binMax - npts; bin <= p.binMax + npts; bin++) p.adcMax += p.samples[bin];
-            p.adcMax = p.adcMax/(2*npts+1);
+        if (saturatedBins.size() > consecutiveSaturatingSamples) {
+            this.assignValidType(1, p); // this is a saturated signal
         }
-        
-        
+
+        /// --- Compute the maximum slope
+        p.slopeMax = 0;
+        p.slopeMaxBin = 0;
+        for (int bin = 0; bin < p.binMax; bin++) {
+            float slope = (p.samples[bin+1] - p.samples[bin])/samplingTime;
+            if (slope > p.slopeMax) {
+                p.slopeMax = slope;
+                p.slopeMaxBin = bin;
+            }
+        }
+
+        /// --- Remove the baseline
+        p.samplesCorr = new float[p.samples.length];
+        for (int bin = 0; bin < p.numberOfBins; bin++) {
+            if (bin < p.fittedPedestalBin) {
+                p.samplesCorr[bin] = 0;
+            } else {
+                p.samplesCorr[bin] = Math.max(p.samples[bin] - p.pedestal, 0);
+            }
+        }
+
+        /// --- Compute the maximum amplitude of the reduced signal
+        if (p.wftype != 1) {
+            // The amplitude is obtained as a parabolic interpolation of 3 points around the peak
+            p.adcMax = p.samplesCorr[p.binMax]; // default value
+            if (p.binMax > 0 && p.binMax < p.effectiveNumberOfBins-1) {
+                float[] x = {p.binMax-1, p.binMax, p.binMax+1};
+                float[] y = {p.samplesCorr[p.binMax-1], p.samplesCorr[p.binMax], p.samplesCorr[p.binMax+1]};
+                float[] r = parabolicInterpolation(x, y);
+                p.adcMax = r[1]; 
+                float fittedBinMax = r[0];
+                p.time = fittedBinMax*this.samplingTime;
+            }
+        } else {
+            // Special treatment for saturated signals
+            p.binMax = (saturatedBins.getFirst() + saturatedBins.getLast())/2; // default value, we take the middle of the saturation plateau
+            p.time = p.binMax*this.samplingTime;
+            // Use empirical formula
+            p.adcMax = -23.095557f + 200.129443f*p.slopeMax;
+        }
+
+        /// --- Compute integral
+        p.integral = 0;
+        for (int bin = 0; bin < p.numberOfBins; bin++){
+            p.integral += p.samplesCorr[bin];
+            
+        }
+
         return 0;
     }
     
@@ -224,105 +248,77 @@ public class ModeAHDC extends HipoExtractor  {
      */
     public int waveformCFAprocessing(AHDCPulse p){
         
-        //Initialization
-        p.leadingEdgeTime = -9999;
-        p.trailingEdgeTime = -9999;
-        p.timeOverThreshold = -9999;
-
-        if (p.binMax < 0) return 0;
-
-        // update adcMax for saturated signals
-        float slope_max = 0;
-        int bin_slope_max = -1;
-        if (p.wftype == 1) {
-            for (int bin = 0; bin < p.binMax; bin++) {
-                float slope = (p.samples[bin+1] - p.samples[bin])/samplingTime;
-                if (slope > slope_max) {
-                    slope_max = slope;
-                    bin_slope_max = bin;
-                }
-            }
-            // update adcMax: empirical formula
-            p.adcMax = -16.371574f + 191.277306f*slope_max;
-        }
-
         // threshold
         float threshold = this.amplitudeFractionCFA*p.adcMax;
 
-        if (threshold < ADC_LIMIT) {
+        if (threshold < ADC_LIMIT-p.pedestal) {
 
             //Crossing the threshold before the peak
             int binRise = -99;
             float slopeRise = 0;
-            for (int bin = 0; bin < p.binMax - 1; bin++){
-                if (p.samples[bin] < threshold && p.samples[bin+1] >= threshold && p.samples[bin+1] < ADC_LIMIT) {
+            for (int bin = 0; bin <= p.binMax-1; bin++){
+                if (p.samplesCorr[bin] < threshold && p.samplesCorr[bin+1] >= threshold && p.samplesCorr[bin+1]+p.pedestal < ADC_LIMIT) {
                     binRise = bin; //Here we keep only the last time the signal crosses the threshold
-                    slopeRise = p.samples[binRise+1] - p.samples[binRise];
+                    slopeRise = p.samplesCorr[binRise+1] - p.samplesCorr[binRise];
                 } 
-                else if (bin > 0 && p.samples[bin] < threshold && p.samples[bin+1] >= threshold) { // we enter here if p.samples[bin+1] >= ADC_LIMIT; in that scenario, the slope is underestimated
+                else if (bin > 0 && p.samplesCorr[bin] < threshold && p.samplesCorr[bin+1] >= threshold) { // we enter here if p.samplesCorr[bin+1] + pdestal >= ADC_LIMIT; in that scenario, the slope is underestimated
                     binRise = bin;
-                    slopeRise = p.samples[binRise] - p.samples[binRise-1]; // we extrapolate using the previous slope
+                    slopeRise = p.samplesCorr[binRise] - p.samplesCorr[binRise-1]; // we extrapolate using the previous slope
                 }
             }
-            //If the waveform does not cross the ths before the peak
-            //it was early or remant from a previous event and we cannot define a leading time
+            //If the waveform does not cross the threshold before the peak
+            //it is early or is a remnant from a previous event and we cannot define a leading time
             //we set the time at zero
-            if(binRise==-99) {
+            if (binRise == -99) {
                 this.assignValidType(5, p);
-                p.leadingEdgeTime = (0 + p.time_ZS)*this.samplingTime;
-            }
-            else
-            {
+                p.leadingEdgeTime = 0;
+            } else {
                 //linear interpolation
-                //threshold = leadingtime*(ADC1-ADC0)+ADC0
-                float fittedBinRise = (slopeRise == 0) ? binRise : binRise + (threshold - p.samples[binRise])/slopeRise;
-                p.leadingEdgeTime = (fittedBinRise + p.time_ZS)*this.samplingTime;
+                //threshold = slope*(bin-bin0)+ADC0 ==> bin = bin0 + (threshold-ADC0)/slope
+                float fittedBinRise = (slopeRise == 0) ? binRise : binRise + (threshold - p.samplesCorr[binRise])/slopeRise;
+                p.leadingEdgeTime = fittedBinRise*this.samplingTime;
             }
             
             //Crossing the threshold back down after the peak
             int binFall = -99;
             for (int bin = p.binMax; bin < p.numberOfBins-1; bin++){
-                if (p.samples[bin] > threshold
-                    && p.samples[bin+1] <= threshold
-                    && p.samples[bin]>0
-                    && p.samples[bin+1]>0){
+                if (p.samplesCorr[bin] > threshold
+                    && p.samplesCorr[bin+1] <= threshold
+                    && p.samplesCorr[bin]>0
+                    && p.samplesCorr[bin+1]>0){
                     binFall = bin+1;
                     break; //We keep only the first time the signal crosses back the threshold
                 }
             }
-            //If the waveform does not cross the ths again
+            //If the waveform does not cross the threshold again
             //it was late and falling edge cannot be defined
-            //the time correspond to the end of the signal
-            if(binFall==-99) {
+            //the time corresponds to the end of the signal
+            if (binFall == -99) {
                 this.assignValidType(2, p);
-                p.trailingEdgeTime = (p.effectiveNumberOfBins -1 + p.time_ZS)*this.samplingTime;
-            }
-            else
-            {
+                p.trailingEdgeTime = (p.effectiveNumberOfBins-1)*this.samplingTime;
+            } else {
                 float slopeFall = 0;
-                if (binFall - 1 >= 0)
-                    slopeFall = p.samples[binFall] - p.samples[binFall-1];
-                float fittedBinFall = (slopeFall == 0) ? binFall : binFall-1 + (threshold - p.samples[binFall-1])/slopeFall;
-                p.trailingEdgeTime = (fittedBinFall + p.time_ZS)*this.samplingTime;
+                if (binFall - 1 >= 0){
+                    slopeFall = p.samplesCorr[binFall] - p.samplesCorr[binFall-1];
+                }
+                float fittedBinFall = (slopeFall == 0) ? binFall : binFall-1 + (threshold - p.samplesCorr[binFall-1])/slopeFall;
+                p.trailingEdgeTime = fittedBinFall*this.samplingTime;
             }
             
             p.timeOverThreshold = p.trailingEdgeTime - p.leadingEdgeTime;
             // if binFall == -99, the ToT does not make sense
             if (p.timeOverThreshold < 300 && binFall > 0) this.assignValidType(4, p); // tot too small
         } 
-        else { // there are necessary type 1, so we use the slope_max
-            if (p.wftype == 1) {
-                // extraplote the leading edge of the signal using the slope: caution, slope_max is in ADC/ns
-                float extrapolatedTime = (threshold-p.samples[bin_slope_max])/slope_max + samplingTime*bin_slope_max;
-                p.leadingEdgeTime = extrapolatedTime + p.time_ZS*samplingTime;
-                p.timeOverThreshold = p.effectiveNumberOfBins*samplingTime - extrapolatedTime;
+        else { // they are necessary type 1, so we use the slope_max
+            if (p.wftype == 1) { // extra check
+                // extraplote the leading edge of the signal using the slope: caution, p.slopeMax is in ADC/ns
+                p.leadingEdgeTime = (threshold-p.samplesCorr[p.slopeMaxBin])/p.slopeMax + samplingTime*p.slopeMaxBin;
+                p.timeOverThreshold = p.effectiveNumberOfBins*samplingTime - p.leadingEdgeTime; // default value, the ToT does not have the same signification as for type 0
             } else { // unexpected behavior
                 p.leadingEdgeTime = 0;
                 p.timeOverThreshold = 0;
             }
         }
-        
-        
         
         return 0;
     }
@@ -335,8 +331,7 @@ public class ModeAHDC extends HipoExtractor  {
      *
      */
     public int computeTimeUsingConstantFractionDiscriminator(AHDCPulse p){
-        //Dummy values for hits for which the leading edge is not defined
-        p.constantFractionTime = -99;
+        p.constantFractionTime = 0;
         if(p.wftype>=4) return 0;
         
         //int numberOfBins = this.samples.length;
@@ -344,9 +339,9 @@ public class ModeAHDC extends HipoExtractor  {
         
         // signal generation
         for (int bin = 0; bin < p.numberOfBins; bin++){
-            signal[bin] = (1 - this.fractionCFD)*p.samples[bin]; // we fill it with a fraction of the original signal
+            signal[bin] = (1 - this.fractionCFD)*p.samplesCorr[bin]; // we fill it with a fraction of the original signal
             if (bin < p.numberOfBins - this.binDelayCFD)
-                signal[bin] += -1*this.fractionCFD*p.samples[bin + this.binDelayCFD]; // we advance and invert a complementary fraction of the original signal and superimpose it to the previous signal
+                signal[bin] += -1*this.fractionCFD*p.samplesCorr[bin + this.binDelayCFD]; // we advance and invert a complementary fraction of the original signal and superimpose it to the previous signal
         }
         // determine the two humps
         int binHumpSup = 0;
@@ -369,9 +364,17 @@ public class ModeAHDC extends HipoExtractor  {
         if (binZero + 1 <= p.numberOfBins)
             slopeCFD = signal[binZero+1] - signal[binZero];
         float fittedBinZero = (slopeCFD == 0) ? binZero : binZero + (0 - signal[binZero])/slopeCFD;
-        p.constantFractionTime = (fittedBinZero + p.time_ZS)*this.samplingTime;
+        p.constantFractionTime = fittedBinZero*this.samplingTime;
         
         return 0;
+    }
+
+    private void addTimeOffset(AHDCPulse p) {
+        float timeOffset = p.time_ZS*this.samplingTime;
+        p.time += timeOffset;
+        p.leadingEdgeTime += timeOffset;
+        p.trailingEdgeTime += timeOffset;
+        p.constantFractionTime += timeOffset;
     }
     
     /**
@@ -385,7 +388,11 @@ public class ModeAHDC extends HipoExtractor  {
     
     private void fineTimeStampCorrection(long timestamp, float fineTimeStampResolution, AHDCPulse p) {
         long fineTimeStamp = timestamp & 0x00000007; // keep and convert last 3 bits of binary timestamp
-        p.leadingEdgeTime += (double) ((fineTimeStamp+0.5) * fineTimeStampResolution); //fineTimeStampCorrection, only on the leadingEdgeTime for the moment (we don't use timeMax or constantFractionTime in the reconstruction yet)
+        float fineTimeCorrection = (fineTimeStamp+0.5f) * fineTimeStampResolution;
+        p.time += fineTimeCorrection;
+        p.leadingEdgeTime += fineTimeCorrection;
+        p.trailingEdgeTime += fineTimeCorrection;
+        p.constantFractionTime += fineTimeCorrection;
     }
     
     /**
@@ -412,10 +419,7 @@ public class ModeAHDC extends HipoExtractor  {
         pulse.binMax = -99;
         
         // Pre Process
-        this.preProcess(pulse);
-
-        //Baseline computation
-        this.baselineComputation(pulse);
+        this.checkTheNumberOfBins(pulse);
         
         //Get the ADC information from the pulse (peak ADC and time, integral)
         this.waveformADCProcessing(pulse);
@@ -425,6 +429,9 @@ public class ModeAHDC extends HipoExtractor  {
         
         //Get the CFD time
         this.computeTimeUsingConstantFractionDiscriminator(pulse);
+
+        // Add timeOffset
+        this.addTimeOffset(pulse);
         
         // Fine timestamp correction on leadingEdgeTime
         this.fineTimeStampCorrection(timestamp, dream_clock, pulse);
