@@ -12,6 +12,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
@@ -39,10 +40,49 @@ public class AHDCEngine extends ReconstructionEngine {
     private IndexedTable ahdcRawHitCutsTable;
     private IndexedTable ahdcAdcGainsTable;
     private IndexedTable ahdcTimeOverThresholdTable;
+    private volatile IndexedTable ahdcStatusTable;
+    private boolean statusApply = true;
 
     int Run = -1;
 
     public AHDCEngine() { super("ALERT", "ouillon", "1.0.1"); }
+
+    public static String resolveVariation(ReconstructionEngine engine) {
+        String variation = (engine != null && engine.getConstantsManager() != null)
+                ? engine.getConstantsManager().getVariation() : null;
+        if ((variation == null || variation.isBlank()) && engine != null) {
+            variation = engine.getEngineConfigString("variation");
+        }
+        return (variation == null || variation.isBlank()) ? "default" : variation.trim();
+    }
+
+    public static IndexedTable loadOptionalStatusTable(String tablePath, int nIndex, int run, String variation, String timestamp) {
+        String var = (variation == null || variation.isBlank()) ? "default" : variation.trim();
+        DatabaseConstantProvider cp = null;
+        try {
+            cp = new DatabaseConstantProvider(run, var, timestamp == null ? "" : timestamp.trim());
+            IndexedTable t = cp.readTable(tablePath, nIndex);
+            if (t != null && t.getRowCount() > 0) {
+                return t;
+            }
+            return null;
+        } catch (Exception e) {
+            LOGGER.log(Level.FINE, "Optional CCDB table " + tablePath + " unavailable for run " + run + " variation " + var, e);
+            return null;
+        } finally {
+            if (cp != null) {
+                cp.disconnect();
+            }
+        }
+    }
+
+    /** Logs once per run change whether channel-status masking is active for a detector. */
+    public static void logStatusTable(String detector, boolean apply, IndexedTable table, int run) {
+        String state = !apply ? "masking disabled by useStatusTable"
+                : table == null ? "status table not found, no masking"
+                : "status table found with " + table.getRowCount() + " rows, masking active";
+        LOGGER.info(detector + " channel status, run " + run + ": " + state);
+    }
 
     @Override
     public void detectorChanged(int run) {
@@ -50,6 +90,11 @@ public class AHDCEngine extends ReconstructionEngine {
         cp.loadTable("/geometry/alert/ahdc/layer_alignment");
         cp.loadTable("/geometry/alert/ahdc/wire_alignment");
         AHDCdet = (new AlertDCFactory()).createDetectorCLAS(cp);
+        ahdcStatusTable = statusApply
+                ? loadOptionalStatusTable("/calibration/alert/ahdc/status", 3,
+                        run, resolveVariation(this), getEngineConfigString("timestamp"))
+                : null;
+        logStatusTable("AHDC", statusApply, ahdcStatusTable, run);
     }
 
     @Override
@@ -65,6 +110,8 @@ public class AHDCEngine extends ReconstructionEngine {
         requireConstants(tableMap);
         this.getConstantsManager().setVariation("default");
         this.registerOutputBank("AHDC::hits");
+
+        statusApply = Boolean.parseBoolean(this.getEngineConfigString("useStatusTable", "true"));
 
         return true;
     }
@@ -95,7 +142,7 @@ public class AHDCEngine extends ReconstructionEngine {
             boolean simulation = event.hasBank("MC::Particle");
             HitReader hitReader = new HitReader(event, AHDCdet, simulation,
                     ahdcRawHitCutsTable, ahdcTimeOffsetsTable, ahdcTimeToDistanceWireTable,
-                    ahdcTimeOverThresholdTable, ahdcAdcGainsTable);
+                    ahdcTimeOverThresholdTable, ahdcAdcGainsTable, ahdcStatusTable);
             ArrayList<Hit> AHDC_Hits = hitReader.get_AHDCHits();
 
             RecoBankWriter writer = new RecoBankWriter();

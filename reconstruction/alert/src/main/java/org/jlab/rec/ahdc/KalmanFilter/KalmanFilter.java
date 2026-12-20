@@ -52,7 +52,6 @@ public class KalmanFilter {
 
 	public void propagation(ArrayList<Track> tracks, final double magfield, boolean IsMC) {
 
-		try {
 			counter++;
 
 			// Initialization ---------------------------------------------------------------------
@@ -63,6 +62,8 @@ public class KalmanFilter {
 
             // Loop over tracks
 			for (Track track : tracks) {
+			  try {
+			    track.set_kfFailed(false);
 			    /// Initialize state vector
 			    double x0  = 0.0;
 			    double y0  = 0.0;
@@ -167,6 +168,7 @@ public class KalmanFilter {
 				/// At the end of the PostFit propagation towards the last layer of the AHDC
 				/// we project the track on the ATOF surface without any AI ATOF hit indication 
 				if (ATOFdet != null) {
+				  try { // a failed projection must not invalidate the converged fit
 					// Projection towards the ATOF surfaces
 					// R1 : radius of the lower surface of an ATOF bar
 					// R2 : radius of the upper surface of an ATOF bar = lower surface of an ATOF wedge
@@ -216,12 +218,22 @@ public class KalmanFilter {
 						track.set_ATOF_region(3); // indicate if we reach this surface or not
 					}
 
+				  } catch (Exception e) {
+					// the fit stays valid; ATOF projection fields not yet set keep their defaults
+					LOGGER.log(Level.FINE, "ATOF surface projection failed...", e);
+				  }
 				} // end propagation towards ATOF surface
-			    
+			  } catch (Exception e) {
+				// a failed fit marks this track invalid (rejected by RecoBankWriter) and its hits unfitted;
+				// the other tracks are still fitted
+				track.set_kfFailed(true);
+				for (Hit hit : track.getHits()) {
+					hit.setResidual(Double.NaN);
+					hit.setResidual_LR(Double.NaN);
+				}
+				LOGGER.log(Level.FINE, "Kalman Filter propagation failed...", e);
+			  }
 			}//end of loop on track candidates
-		} catch (Exception e) {
-			LOGGER.log(Level.FINE, "Kalman Filter propagation failed...", e);
-		}
 	}
 	public void set_Niter(int Niter) {this.Niter = Niter;}
 	public int  get_Niter() {return this.Niter;}

@@ -23,9 +23,7 @@ public class HitReader {
     private boolean sim = false;
 
     /**
-     * Constructs a HitReader and eagerly populates the hit lists from the given event.
-     * After construction, retrieve the results via {@link #get_AHDCHits()} and
-     * (in simulation) {@link #get_TrueAHDCHits()}.
+     * Constructs a HitReader without a channel status table and eagerly populates the hit lists.
      *
      * @param event                   current event containing the {@code AHDC::adc} bank (and {@code MC::True} in sim)
      * @param detector                AHDC geometry used to resolve wire positions on each hit
@@ -38,8 +36,28 @@ public class HitReader {
      */
     public HitReader(DataEvent event, AlertDCDetector detector, boolean simulation, IndexedTable rawHitCutsTable, IndexedTable timeOffsetsTable,
 					 IndexedTable timeToDistanceWireTable, IndexedTable timeOverThresholdTable, IndexedTable adcGainsTable) {
+        this(event, detector, simulation, rawHitCutsTable, timeOffsetsTable, timeToDistanceWireTable, timeOverThresholdTable, adcGainsTable, null);
+    }
+
+    /**
+     * Constructs a HitReader and eagerly populates the hit lists from the given event.
+     * After construction, retrieve the results via {@link #get_AHDCHits()} and
+     * (in simulation) {@link #get_TrueAHDCHits()}.
+     *
+     * @param event                   current event containing the {@code AHDC::adc} bank (and {@code MC::True} in sim)
+     * @param detector                AHDC geometry used to resolve wire positions on each hit
+     * @param simulation              {@code true} for Monte Carlo events; disables data-only cuts and corrections
+     * @param rawHitCutsTable         per-wire acceptance cuts (time, ToT, ADC, pedestal min/max)
+     * @param timeOffsetsTable        per-wire {@code t0} offsets applied to the leading-edge time
+     * @param timeToDistanceWireTable per-wire T2D calibration coefficients used to convert time to DOCA
+     * @param timeOverThresholdTable  per-wire ToT correction factors (applied in data mode only)
+     * @param adcGainsTable           per-wire ADC gain corrections (applied in data mode only)
+     * @param statusTable             optional per-wire status table (non-zero status dropped)
+     */
+    public HitReader(DataEvent event, AlertDCDetector detector, boolean simulation, IndexedTable rawHitCutsTable, IndexedTable timeOffsetsTable,
+					 IndexedTable timeToDistanceWireTable, IndexedTable timeOverThresholdTable, IndexedTable adcGainsTable, IndexedTable statusTable) {
         sim = simulation;
-        fetch_AHDCHits(event, detector, rawHitCutsTable, timeOffsetsTable, timeToDistanceWireTable, timeOverThresholdTable, adcGainsTable);
+        fetch_AHDCHits(event, detector, rawHitCutsTable, timeOffsetsTable, timeToDistanceWireTable, timeOverThresholdTable, adcGainsTable, statusTable);
         if (simulation) fetch_TrueAHDCHits(event);
     }
 
@@ -100,9 +118,11 @@ public class HitReader {
 	 * @param timeToDistanceWireTable per-wire T2D coefficients
 	 * @param timeOverThresholdTable  per-wire ToT correction factors (data mode only)
 	 * @param adcGainsTable           per-wire ADC gain corrections (data mode only)
+	 * @param statusTable             optional per-wire status table (non-zero status dropped)
 	 */
 	private void fetch_AHDCHits(DataEvent event, AlertDCDetector detector, IndexedTable rawHitCutsTable, IndexedTable timeOffsetsTable,
-	                            IndexedTable timeToDistanceWireTable, IndexedTable timeOverThresholdTable, IndexedTable adcGainsTable) {
+	                            IndexedTable timeToDistanceWireTable, IndexedTable timeOverThresholdTable, IndexedTable adcGainsTable,
+	                            IndexedTable statusTable) {
 		ArrayList<Hit> hits = new ArrayList<>();
 
 		if (!event.hasBank("AHDC::adc")) {
@@ -127,6 +147,14 @@ public class HitReader {
 			int superlayer = (number % 100) / 10;
 			int sector     = bankDGTZ.getInt("sector", i);
 			int wire       = bankDGTZ.getShort("component", i);
+
+			if (statusTable != null && statusTable.hasEntry(sector, number, wire)) {
+				int status = statusTable.getIntValue("status", sector, number, wire);
+				// non-zero status = do not use (CLAS12 status scheme, e.g. FTCAL/FTHODO: 1 noisy, 3 dead, 5 other issue)
+				if (status != 0) {
+					continue;
+				}
+			}
 
 			// RAW quantities from bank
 			double adcRaw            = bankDGTZ.getInt("ADC", i);

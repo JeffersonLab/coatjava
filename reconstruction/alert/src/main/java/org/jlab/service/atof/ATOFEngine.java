@@ -60,6 +60,8 @@ public class ATOFEngine extends ReconstructionEngine {
     private IndexedTable atofTimeWalkTable;
     private IndexedTable atofAttenuationLengthTable;
     private IndexedTable atofTimeOffsetsTable;
+    private volatile IndexedTable atofStatusTable;
+    private boolean statusApply = true;
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
@@ -98,7 +100,7 @@ public class ATOFEngine extends ReconstructionEngine {
 
         //Hit finder init
         HitFinder hitfinder = new HitFinder();
-        hitfinder.findHits(event, ATOF, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run);
+        hitfinder.findHits(event, ATOF, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, atofStatusTable);
         ArrayList<ATOFHit> WedgeHits = hitfinder.getWedgeHits();
         ArrayList<BarHit> BarHits = hitfinder.getBarHits();
         //Exit if hit lists are empty
@@ -123,6 +125,11 @@ public class ATOFEngine extends ReconstructionEngine {
         AlertTOFFactory factory = new AlertTOFFactory();
         DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
         this.ATOF = factory.createDetectorCLAS(cp);
+        atofStatusTable = statusApply
+                ? org.jlab.service.ahdc.AHDCEngine.loadOptionalStatusTable("/calibration/alert/atof/status", 4,
+                        run, org.jlab.service.ahdc.AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"))
+                : null;
+        org.jlab.service.ahdc.AHDCEngine.logStatusTable("ATOF", statusApply, atofStatusTable, run);
     }
 
     @Override
@@ -137,6 +144,7 @@ public class ATOFEngine extends ReconstructionEngine {
         requireConstants(tableMap);
         this.getConstantsManager().setVariation("default");
         this.registerOutputBank("ATOF::hits", "ATOF::clusters");
+        statusApply = Boolean.parseBoolean(this.getEngineConfigString("useStatusTable", "true"));
         String useStartTimeString = "UseStartTime";
         if(this.getEngineConfigString(useStartTimeString)!=null) {
             if ("true".equals(this.getEngineConfigString(useStartTimeString)))

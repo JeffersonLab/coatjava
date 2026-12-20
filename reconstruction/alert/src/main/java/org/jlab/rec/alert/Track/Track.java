@@ -25,6 +25,7 @@ public class Track {
 
 	private double sum_residuals = 0; ///< sum of residuals (mm)
 	private double chi2    = 0;  ///< sum of residuals^2 (mm^2)
+	private boolean kfFailed = false; ///< the last Kalman fit of this track threw
 	// AHDC::track
 	private double x0  = 0;
 	private double y0  = 0;
@@ -97,6 +98,8 @@ public class Track {
 	public void set_chi2(double _chi2) { chi2 = _chi2;}
 	public void set_sum_residuals(double _sum_residuals) { sum_residuals = _sum_residuals;}
 	public double get_chi2() {return chi2;}
+	public void set_kfFailed(boolean _kfFailed) { kfFailed = _kfFailed;}
+	public boolean is_kfFailed() {return kfFailed;}
 	public double get_sum_residuals() {return sum_residuals;}
 	// AHDC::track
 	public void set_p_drift(double _p_drift) { p_drift = _p_drift;}
