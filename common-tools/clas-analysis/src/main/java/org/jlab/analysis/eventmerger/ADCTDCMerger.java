@@ -2,7 +2,10 @@ package org.jlab.analysis.eventmerger;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.jlab.detector.banks.RawBank;
 import org.jlab.detector.banks.RawBank.OrderType;
 import org.jlab.detector.base.DetectorDescriptor;
@@ -31,6 +34,9 @@ public class ADCTDCMerger {
     private List<DataEvent>[] bgEvents;
     private int run;
     
+    // time shift applied to background hits: TDC counts for TDC banks, ns for waveform banks
+    private final Map<DetectorType,Double> timeShifts = new EnumMap<>(DetectorType.class);
+
     /**
      * ADC-TDC merger tool: merges raw hits from physics and background events, 
      * accounting for pile-ups
@@ -71,6 +77,21 @@ public class ADCTDCMerger {
         this.selectedOrders = orders;
     }
               
+    /**
+     * Set the time shift applied to background hits of the selected detector:
+     * TDC counts for TDC banks (e.g. ATOF::tdc), ns for waveform banks (AHDC::wf)
+     * @param detector
+     * @param shift
+     */
+    public void setTimeShift(DetectorType detector, double shift) {
+        this.timeShifts.put(detector, shift);
+    }
+
+    private double getTimeShift(DetectorType detector) {
+        return this.timeShifts.getOrDefault(detector, 0.0);
+    }
+
+
     /**
      * Reads  ADC bank and returns list of hits
      * 
@@ -120,8 +141,11 @@ public class ADCTDCMerger {
                 if(tot) {
                     tdcData.readToT(bank, i);
                 }
+                if(detector==DetectorType.ATOF) {
+                    tdcData.readATOF(bank, i);
+                }
 
-                if(!tdcData.isGood()) tdcData.skip();
+                if(!tdcData.isRawGood()) tdcData.skip();
 
                 tdcStore.add(tdcData);
             }
@@ -186,6 +210,7 @@ public class ADCTDCMerger {
         // get background hits using multiple events dependending on detector        
         int bgSize = constants.getInt(detector, EventMergerEnum.MERGE_SIZE);  
         if(TDCs.isEmpty()) bgSize = 1;
+        int bgShift = (int) Math.round(this.getTimeShift(detector));
         // collect bg hits
         List<DGTZ> bgTDCs = new ArrayList<>();
         for(int i=0; i<Math.min(bgSize, bgEvents.length); i++) {
@@ -200,7 +225,7 @@ public class ADCTDCMerger {
                             int comp   = tdc.getComponent();
                             if(layers==null || layers.contains(layer)) {
                                 int offset = constants.getInt(run, detector, EventMergerEnum.READOUT_WINDOW, 0, layer, comp);
-                                tdc.shift(jitter-i*offset);
+                                tdc.shift(jitter-i*offset+bgShift);
                                 bgTDCs.add(tdc);
                             } 
                         }
@@ -287,7 +312,7 @@ public class ADCTDCMerger {
         }
         if(size==0) return null;
         
-        boolean tot = name.endsWith("tot");
+        boolean tot = name.endsWith("tot") || detector==DetectorType.ATOF;
         DataBank bank = event.createBank(name, size);
         int row = 0;
         for (DGTZ dgtz : dgtzs) {
@@ -298,6 +323,81 @@ public class ADCTDCMerger {
             }
         }
         return bank;
+    }
+
+    /**
+     * Reads a waveform bank (AHDC::wf) and returns the list of hits
+     *
+     * @param detector detector identifier
+     * @param bank selected DataBank
+     * @return list of waveform hits
+     */
+    public List<WF> readWFs(DetectorType detector, DataBank bank) {
+        List<WF> wfStore = new ArrayList<>();
+        if(bank!=null) {
+            for (int i = 0; i < bank.rows(); i++) {
+                WF wf = new WF(detector);
+                wf.readFromBank(bank, i);
+                wfStore.add(wf);
+            }
+        }
+        return wfStore;
+    }
+
+    /**
+     * Merge waveform banks (AHDC::wf) of the physics (MC) event and of the first background
+     * event list, sample by sample:
+     * - background row on a channel without signal row: appended after the signal rows,
+     *   shifted in time by the detector time shift (ns), see {@link WF#shift(double)};
+     * - signal row only: copied unchanged;
+     * - signal and background row on the same channel: the signal row keeps its time window
+     *   (time, timestamp) and the shifted background samples are added on top of the signal
+     *   pulse minus its pedestal, see {@link WF#addBackground(WF, double)}.
+     * Signal rows keep their position, so that MC::True hitn (AHDC::adc row) keeps its meaning.
+     * The generic pile-up suppression is not applied.
+     *
+     * @param detector
+     * @param layers
+     * @param banks
+     * @return merged bank
+     */
+    public DataBank mergeWFs(DetectorType detector, List<Integer> layers, List<String> banks) {
+
+        String bank = banks.get(0);
+        double shift = this.getTimeShift(detector);
+
+        List<WF> signal = new ArrayList<>();
+        if(event.hasBank(bank)) signal.addAll(readWFs(detector, event.getBank(bank)));
+
+        List<DGTZ> merged = new ArrayList<>(signal);
+        // first row of each channel (MC rows stay first)
+        Map<Long,WF> channels = new HashMap<>();
+        for(WF wf : signal) channels.putIfAbsent(wf.channel(), wf);
+        for(DataEvent bg : bgEvents[0]) {
+            if(!bg.hasBank(bank))
+                continue;
+            for(WF b : readWFs(detector, bg.getBank(bank))) {
+                if(layers!=null && !layers.contains(b.getLayer()))
+                    continue;
+                long ch = b.channel();
+                WF s = channels.get(ch);
+                b.markAsBackground();
+                if(s == null) {
+                    if(shift != 0) b.shift(shift);
+                    b.setDataBaseline(true);
+                    channels.put(ch, b);
+                    merged.add(b);
+                }
+                else if(!s.hasDataBaseline()) {
+                    s.addBackground(b, shift);
+                    s.setDataBaseline(true);
+                }
+                else {
+                    s.addBackgroundTail(b, shift);
+                }
+            }
+        }
+        return this.writeToBank(detector, merged, bank);
     }
 
     private int getTDCJitter(DetectorType detector, DataEvent bg) {
@@ -425,6 +525,8 @@ public class ADCTDCMerger {
         
         private int tdc = 0;
         private int tot = -1;
+        private long timestamp = 0;
+        private int trigger = 0;
         
         public TDC(DetectorType detector) {
             super(detector);
@@ -442,8 +544,15 @@ public class ADCTDCMerger {
             this.tdc += offset;
         }
         
+        public boolean isRawGood() {
+            return super.isGood() && this.tdc>0;
+        }
+
         @Override
         public boolean isGood() {
+            if(this.getType()==DetectorType.ATOF) {
+                return super.isGood() && this.tdc!=Integer.MIN_VALUE;
+            }
             return super.isGood() && this.tdc>0;
         }
 
@@ -451,10 +560,17 @@ public class ADCTDCMerger {
         public void addToBank(DataBank bank, int row) {
             super.addToBank(bank, row);
             bank.setInt("TDC", row, tdc);
+            if(this.getType()==DetectorType.ATOF) {
+                bank.setLong("timestamp", row, timestamp);
+                bank.setInt("trigger",    row, trigger);
+            }
         }
         
         public void addToT(DataBank bank, int row) {
-            bank.setShort("ToT", row, (short) tot);
+            if(this.getType()==DetectorType.ATOF)
+                bank.setInt("ToT", row, tot);
+            else
+                bank.setShort("ToT", row, (short) tot);
         }
         
         @Override
@@ -464,11 +580,26 @@ public class ADCTDCMerger {
         }        
         
         public void readToT(DataBank bank, int row) {
-            this.tot = bank.getShort("ToT", row);
+            if(this.getType()==DetectorType.ATOF)
+                this.tot = bank.getInt("ToT", row);
+            else
+                this.tot = bank.getShort("ToT", row);
         }        
+
+        /**
+         * Read the ATOF::tdc columns not handled by the generic TDC
+         * @param bank
+         * @param row
+         */
+        public void readATOF(DataBank bank, int row) {
+            this.timestamp = bank.getLong("timestamp", row);
+            this.trigger   = bank.getInt("trigger", row);
+        }
         
         @Override
         public boolean pilesUp(DGTZ other){
+            // no ATOF holdoff is defined: keep all ATOF hits
+            if(this.getType()==DetectorType.ATOF) return false;
             TDC o = (TDC) other;
             double delta = constants.getInt(run, this.getType(), EventMergerEnum.READOUT_HOLDOFF, 0, this.getLayer(), this.getComponent())
                          / constants.getDouble(this.getType(), EventMergerEnum.TDC_CONV);                                   
@@ -506,6 +637,163 @@ public class ADCTDCMerger {
         
         public void show() {
             System.out.println(this.toString() + " TDC: " + tdc);
+        }
+    }
+
+    public class WF extends DGTZ {
+
+        // PITCH and TICK mirror org.jlab.detector.pulse.ModeAHDC samplingTime and dream_clock;
+        // ADCMAX is its 12-bit saturation value (4095).
+        public static final int    NSAMPLES = 30;     // AHDC::wf s1..s30
+        public static final double PITCH    = 48.0;   // ns per sample (ModeAHDC samplingTime)
+        public static final double TICK     = 8.0;    // ns per fine-timestamp unit (timestamp & 7)
+        public static final int    NPED     = 4;      // samples used for the pedestal
+        public static final int    ADCMAX   = 4095;
+
+        private long timestamp;
+        private int time;
+        private boolean dataBaseline = false;
+        private final short[] samples = new short[NSAMPLES];
+
+        public WF(DetectorType detector) {
+            super(detector);
+        }
+
+        public boolean hasDataBaseline() {
+            return dataBaseline;
+        }
+
+        public void setDataBaseline(boolean value) {
+            this.dataBaseline = value;
+        }
+
+        public long getTimestamp() {
+            return timestamp;
+        }
+
+        public int getTime() {
+            return time;
+        }
+
+        public long channel() {
+            return (((long) this.getSector()*256 + this.getLayer())*65536 + this.getComponent())*256 + this.getOrder();
+        }
+
+        /**
+         * @return mean of the first NPED samples
+         */
+        public double pedestal() {
+            double sum = 0;
+            for(int i=0; i<NPED; i++) sum += samples[i];
+            return sum/NPED;
+        }
+
+        /**
+         * @return number of stored samples: index of the last non-zero sample + 1
+         */
+        public int storedSamples() {
+            for(int i=NSAMPLES-1; i>=0; i--)
+                if(samples[i]!=0) return i+1;
+            return 0;
+        }
+
+        private int phase() {
+            return (int) (timestamp & 7);
+        }
+
+        /**
+         * Shift the waveform in time by delta (ns): whole samples go to time (time_ZS), the
+         * remainder to the fine-timestamp phase (timestamp &amp; 7, 8 ns ticks), carrying into
+         * time whenever the phase reaches one sample (48 ns). Residual &le; 4 ns.
+         * @param delta time shift in ns
+         */
+        public void shift(double delta) {
+            double total = this.phase()*TICK + delta;
+            int    carry = (int) Math.floor(total/PITCH);
+            int    phase = (int) Math.round((total - carry*PITCH)/TICK);
+            int    ticksPerSample = (int) Math.round(PITCH/TICK);
+            if(phase>=ticksPerSample) {
+                carry++;
+                phase -= ticksPerSample;
+            }
+            this.time += carry;
+            this.timestamp = (this.timestamp & ~7L) | phase;
+        }
+
+        /**
+         * Sample offset k such that background sample i+k, shifted by delta (ns), is the
+         * nearest in time to signal sample i
+         * @param bg background waveform
+         * @param delta background time shift in ns
+         * @return k
+         */
+        public int sampleOffset(WF bg, double delta) {
+            double dt = (this.time - bg.time)*PITCH + (this.phase() - bg.phase())*TICK - delta;
+            return (int) Math.round(dt/PITCH);
+        }
+
+        /**
+         * Add a background waveform on this (signal) waveform, keeping this time window:
+         * s[i] = s[i] - ped + s_bg[i+k], clipped to [0, ADCMAX], with ped the mean of the
+         * first NPED signal samples. Signal samples without a background sample in the window
+         * take the background pedestal instead of s_bg[i+k].
+         * @param bg background waveform
+         * @param delta background time shift in ns
+         */
+        public void addBackground(WF bg, double delta) {
+            double pedQuiet = bg.pedestal();
+            int    k     = this.sampleOffset(bg, delta);
+            double ped   = this.pedestal();
+            int    nSig  = this.storedSamples();
+            int    nBg   = bg.storedSamples();
+            for(int i=0; i<nSig; i++) {
+                int j = i + k;
+                double bgValue = (j>=0 && j<nBg) ? bg.samples[j] : pedQuiet;
+                long value = Math.round(samples[i] - ped + bgValue);
+                value = Math.max(0, Math.min(ADCMAX, value));
+                samples[i] = (short) value;
+            }
+        }
+
+        /**
+         * Superpose an additional background waveform on a waveform that already holds one
+         * background baseline: s[i] += s_bg[i+k] - ped_bg, clipped to [0, ADCMAX], with ped_bg
+         * the mean of the first NPED background samples.
+         * @param bg background waveform
+         * @param delta background time shift in ns
+         */
+        public void addBackgroundTail(WF bg, double delta) {
+            double pedQuiet = bg.pedestal();
+            int k    = this.sampleOffset(bg, delta);
+            int nSig = this.storedSamples();
+            int nBg  = bg.storedSamples();
+            for(int i=0; i<nSig; i++) {
+                int j = i + k;
+                if(j>=0 && j<nBg) {
+                    double excess = bg.samples[j] - pedQuiet;
+                    long value = Math.round(samples[i] + excess);
+                    value = Math.max(0, Math.min(ADCMAX, value));
+                    samples[i] = (short) value;
+                }
+            }
+        }
+
+        @Override
+        public void addToBank(DataBank bank, int row) {
+            super.addToBank(bank, row);
+            bank.setLong("timestamp", row, timestamp);
+            for(int i=0; i<NSAMPLES; i++)
+                bank.setShort("s"+(i+1), row, samples[i]);
+            bank.setInt("time", row, time);
+        }
+
+        @Override
+        public void readFromBank(DataBank bank, int row) {
+            super.readFromBank(bank, row);
+            this.timestamp = bank.getLong("timestamp", row);
+            for(int i=0; i<NSAMPLES; i++)
+                this.samples[i] = bank.getShort("s"+(i+1), row);
+            this.time = bank.getInt("time", row);
         }
     }
 
@@ -571,6 +859,8 @@ public class ADCTDCMerger {
         public boolean status() {
             if(!this.isInTime())
                 return false;
+            else if(this.getType()==DetectorType.ATOF && this.getOrderType()!=OrderType.NOMINAL && this.getOrderType()!=OrderType.BGADDED_NOMINAL)
+                return false;
             else {
                 for(OrderType o : selectedOrders) {
                     if(this.getOrderType()==o)
@@ -597,6 +887,10 @@ public class ADCTDCMerger {
         }
 
         public int getLabeledOrder() {
+            // the ATOF hit finder reads the raw order (bar up/down), so the merging status is
+            // not encoded in it and only retained hits are written (status)
+            if(this.getType()==DetectorType.ATOF)
+                return this.getOrder();
             return this.getOrder()+this.getOrderType().getTypeId();
         }
 
