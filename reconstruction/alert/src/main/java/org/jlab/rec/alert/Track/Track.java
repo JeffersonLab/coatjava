@@ -96,6 +96,9 @@ public class Track {
 	}
 
 	public void set_chi2(double _chi2) { chi2 = _chi2;}
+	private int ndf = -1; ///< KF degrees of freedom (enhanced fit only)
+	public void set_ndf(int _ndf) { ndf = _ndf;}
+	public int get_ndf() {return ndf;}
 	public void set_sum_residuals(double _sum_residuals) { sum_residuals = _sum_residuals;}
 	public double get_chi2() {return chi2;}
 	public void set_kfFailed(boolean _kfFailed) { kfFailed = _kfFailed;}

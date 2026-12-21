@@ -231,7 +231,7 @@
       }, {
         "name": "residual_LR",
         "type": "D",
-        "info": "residual Left-Right (mm) calculated by the Kalman Filter and used for the AHDC alignment"
+        "info": "residual Left-Right (mm) calculated by the Kalman Filter and used for the AHDC alignment. With hcTier1 on it holds the DAF weight of the hit"
       }, {
         "name": "time",
         "type": "D",
@@ -339,7 +339,7 @@
       }, {
         "name": "p_drift",
         "type": "F",
-        "info": "Momentum in the drift region (MeV)"
+        "info": "Momentum in the drift region (MeV). -1 marks a Hough-fallback track (hcTier1 on)"
       }, {
         "name": "chi2",
         "type": "F",

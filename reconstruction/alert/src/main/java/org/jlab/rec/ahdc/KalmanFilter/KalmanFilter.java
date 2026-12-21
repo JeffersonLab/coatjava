@@ -7,9 +7,11 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.apache.commons.math3.linear.ArrayRealVector;
+import org.apache.commons.math3.linear.MatrixUtils;
 import org.apache.commons.math3.linear.RealMatrix;
 import org.apache.commons.math3.linear.RealVector;
 import org.jlab.clas.pdg.PDGParticle;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.clas.tracking.kalmanfilter.Material;
 import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.alert.Track.Track;
@@ -17,6 +19,7 @@ import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.geom.base.Component;
 import org.jlab.geom.detector.alert.ATOF.AlertTOFDetector;
 import org.jlab.geom.detector.alert.ATOF.AlertTOFFactory;
+import org.jlab.geom.prim.Line3D;
 import org.jlab.geom.prim.Point3D;
 
 
@@ -34,6 +37,30 @@ public class KalmanFilter {
 	public KalmanFilter(PDGParticle particle, int Niter) {this.particle = particle; this.Niter = Niter;}
 
 	static final Logger LOGGER = Logger.getLogger(KalmanFilter.class.getName());
+
+	// High-occupancy fit (on with the ALERT Tier-1 key): outer iterations, then deterministic-annealing (DAF) passes
+	private final boolean KF_V2 = AlertTier1.on();
+	private static final int    V2_NOUTER = 3;
+	private static final double V2_PSIG = 0.5; // prior sigma per momentum component, fraction of p
+	private static final double V2_ZSIG = 50; // prior sigma on z, mm
+	private static final double V2_XYSIG = 5; // prior sigma on x and y, mm
+	private static final double V2_INFLATE = 10;
+	private static final double[] SEED_VARIANCES = {50, 50, 900, 100, 100, 900}; // mm^2, MeV^2
+	private static final double[] V2_DAF = {16, 4, 1, 1}; // annealing temperatures
+	private static final double V2_DAFCUT = 9; // outlier chi2 cut
+	private static final double V2_DAFMINHITS = 3;
+	private static final int    V2_RANGEOUT_RETRIES = 3;
+	private static final double V2_RANGEOUT_SCALE = 1.3;
+
+	// beamline point (mm) of the start state and the wire seed; 0,0 unless the engine sets the beam of the run
+	private double beamX = 0.0;
+	private double beamY = 0.0;
+
+	/** Sets the beamline point of the run (mm). */
+	public void set_beam(double xMm, double yMm) {
+		beamX = xMm;
+		beamY = yMm;
+	}
 
 	HashMap<String, Material> materialHashMap = MaterialMap.generateMaterials();
 
@@ -62,11 +89,12 @@ public class KalmanFilter {
 
             // Loop over tracks
 			for (Track track : tracks) {
+			  boolean v2FitDone = false;
 			  try {
 			    track.set_kfFailed(false);
 			    /// Initialize state vector
-			    double x0  = 0.0;
-			    double y0  = 0.0;
+			    double x0  = beamX;
+			    double y0  = beamY;
 			    double z0  = (IsVtxDefined && counter < 2) ? vz_constraint : track.get_Z0();
 			    double px0 = track.get_px();
 			    double py0 = track.get_py();
@@ -88,6 +116,11 @@ public class KalmanFilter {
 				RealMatrix initialErrorCovariance = track.getErrorCovarianceMatrix();
 				KFitter TrackFitter = new KFitter(initialStateEstimate, initialErrorCovariance, propagator, materialHashMap);
 		 	    
+				if (KF_V2) {
+					if (counter == 1 && AHDC_hits.size() >= 3) initialStateEstimate = wireSeed(AHDC_hits, magfield);
+					TrackFitter = fitV2(track, initialStateEstimate, AHDC_hits, beam_hit, propagator);
+					v2FitDone = true;
+				} else
 				// Loop over number of iterations
 			    for (int k = 0; k < Niter; k++) {
 					
@@ -161,7 +194,9 @@ public class KalmanFilter {
                     chi2 += Math.pow(hit.getResidual(),2)/hit.getMeasurementNoiseMatrix().getEntry(0,0);
 			    }
 			    track.set_sum_residuals(sum_residuals);
+			    if (!KF_V2) { // with KF_V2 chi2 and ndf are already set by fitV2
 			    track.set_chi2(chi2/(AHDC_hits.size()-3));
+			    }
 			    track.set_p_drift(p_drift);
 			    track.set_path(s);
 
@@ -224,6 +259,11 @@ public class KalmanFilter {
 				  }
 				} // end propagation towards ATOF surface
 			  } catch (Exception e) {
+				if (KF_V2) {
+					if (!v2FitDone) markFailedV2(track, e);
+					else LOGGER.log(Level.FINE, "post-fit propagation failed", e);
+					continue;
+				}
 				// a failed fit marks this track invalid (rejected by RecoBankWriter) and its hits unfitted;
 				// the other tracks are still fitted
 				track.set_kfFailed(true);
@@ -235,6 +275,156 @@ public class KalmanFilter {
 			  }
 			}//end of loop on track candidates
 	}
+	private KFitter fitV2(Track track, RealVector start, ArrayList<Hit> hits, RadialKFHit beamHit, Propagator propagator) throws Exception {
+		if (hits.isEmpty()) {
+			throw new IllegalStateException("no hits");
+		}
+		for (int i = 0; i < start.getDimension(); i++) {
+			if (!Double.isFinite(start.getEntry(i))) throw new IllegalStateException("non-finite seed (earlier fit failed)");
+		}
+		for (Hit hit : hits) hit.clearDafWeights();
+		RadialKFHit atofHit = !track.getATOFHits().isEmpty() ? track.getATOFHits().get(0) : null;
+		RealVector state = start;
+		KFitter backward = null;
+		KFitter unsigned = null;
+		for (int k = 0; k < V2_NOUTER + V2_DAF.length; k++) {
+			if (k == V2_NOUTER) unsigned = backward;
+			if (k >= V2_NOUTER) assignDafWeights(state, hits, propagator, V2_DAF[k - V2_NOUTER]);
+			// forward pass: linearisation point at the outermost hit. A range-out means the
+			// seed momentum is too low to reach the outer hits, so raise it and retry.
+			KFitter forward;
+			for (int attempt = 0; ; attempt++) {
+				forward = new KFitter(state, forwardPrior(), propagator, materialHashMap);
+				try {
+					for (Hit hit : hits) {
+						forward.predict(hit, true);
+						forward.correct(hit);
+					}
+					if (atofHit != null) {
+						forward.predict(atofHit, true);
+						forward.correct(atofHit);
+					}
+					break;
+				} catch (IllegalStateException e) {
+					boolean rangeOut = String.valueOf(e.getMessage()).startsWith("range-out");
+					if (!rangeOut || attempt >= V2_RANGEOUT_RETRIES) {
+						throw new IllegalStateException(e.getMessage() + " [forward pass " + k + "]", e);
+					}
+					state = state.copy();
+					for (int i = 3; i < 6; i++) state.setEntry(i, state.getEntry(i) * V2_RANGEOUT_SCALE);
+				}
+			}
+			RealVector outer = forward.getStateEstimationVector();
+			RealMatrix restart = forward.getErrorCovarianceMatrix().scalarMultiply(V2_INFLATE);
+			backward = new KFitter(outer, restart, propagator, materialHashMap);
+			if (atofHit != null) backward.correct(atofHit); // outer is already on the ATOF hit radius
+			for (int i = hits.size() - 1; i >= 0; i--) {
+				backward.predict(hits.get(i), false);
+				backward.correct(hits.get(i));
+			}
+			backward.predict(beamHit, false);
+			backward.correct(beamHit);
+			state = backward.getStateEstimationVector();
+		}
+		// beamline hit measures r always and z only when an electron vertex is available
+		int nBeam = 1 + (beamHit.getMeasurementNoiseMatrix().getEntry(2, 2) < 1e6 ? 1 : 0);
+		if (atofHit != null) nBeam += 2; // phi and z (r is fixed by the propagation to the hit radius)
+		double nHits = 0;
+		for (Hit hit : hits) nHits += hit.getDafWeight();
+		if (unsigned != null && nHits < V2_DAFMINHITS) {
+			for (Hit hit : hits) hit.clearDafWeights();
+			nHits = hits.size();
+			backward = unsigned;
+		}
+		track.set_chi2(backward.chi2);
+		track.set_ndf((int) Math.round(nHits) + nBeam - 5);
+		return backward;
+	}
+
+	/**
+	 * Seed from the wire lines alone. For each trial track line z(r) = z0 + r*cot(theta) take every hit wire's
+	 * phi at that z and fit phi(r) = phi0 + slope*r; keep the trial with the smallest transverse residual.
+	 * phi0 is the direction at the beamline and |slope| = 1/(2R) gives pT. The z0 range is the vertex
+	 * constraint +-30 mm when one is defined, otherwise the whole chamber.
+	 */
+	private RealVector wireSeed(ArrayList<Hit> hits, double magfield) {
+		int n = hits.size();
+		double[] ox = new double[n], oy = new double[n], oz = new double[n], dx = new double[n], dy = new double[n], dz = new double[n], r = new double[n];
+		for (int i = 0; i < n; i++) {
+			Line3D w = hits.get(i).getLine();
+			ox[i] = w.origin().x(); oy[i] = w.origin().y(); oz[i] = w.origin().z();
+			dx[i] = w.end().x() - ox[i]; dy[i] = w.end().y() - oy[i]; dz[i] = w.end().z() - oz[i];
+			r[i] = Math.hypot(w.midpoint().x() - beamX, w.midpoint().y() - beamY);
+		}
+		double zlo = IsVtxDefined ? vz_constraint - 30 : -250, zhi = IsVtxDefined ? vz_constraint + 30 : 250, zstep = IsVtxDefined ? 5 : 10;
+		double best = Double.POSITIVE_INFINITY, bestZ0 = 0, bestCot = 0, bestPhi0 = 0, bestSlope = 0;
+		double[] phi = new double[n];
+		for (double z0 = zlo; z0 <= zhi; z0 += zstep) {
+			for (double cot = -3; cot <= 3.0001; cot += 0.05) {
+				double cost = 0, s = 0, sr = 0, srr = 0, sp = 0, srp = 0;
+				for (int i = 0; i < n; i++) {
+					double t = (z0 + r[i] * cot - oz[i]) / dz[i];
+					if (t < -0.05 || t > 1.05) cost += 100; // track leaves the chamber before this layer
+					double p = Math.atan2(oy[i] + t * dy[i] - beamY, ox[i] + t * dx[i] - beamX);
+					if (i > 0) p = phi[0] + Math.IEEEremainder(p - phi[0], 2 * Math.PI);
+					phi[i] = p;
+					s += 1; sr += r[i]; srr += r[i] * r[i]; sp += p; srp += r[i] * p;
+				}
+				double det = s * srr - sr * sr;
+				double slope = det != 0 ? (s * srp - sr * sp) / det : 0;
+				double phi0 = (sp - slope * sr) / s;
+				for (int i = 0; i < n; i++) cost += Math.pow(r[i] * (phi[i] - phi0 - slope * r[i]), 2);
+				if (cost < best) { best = cost; bestZ0 = z0; bestCot = cot; bestPhi0 = phi0; bestSlope = slope; }
+			}
+		}
+		// a proton (q > 0) bends clockwise in Bz > 0: phi decreases with r. Wrong-sign or tiny slopes mean the
+		// curvature is unmeasured at this stage, so start stiff and let the fit find it.
+		double R = bestSlope * Math.signum(magfield) < 0 ? 1 / (2 * Math.abs(bestSlope)) : 200;
+		double pt = Math.max(80, Math.min(900, 0.03 * Math.abs(magfield) * R)); // MeV, R in mm
+		return new ArrayRealVector(new double[]{beamX, beamY, bestZ0, pt * Math.cos(bestPhi0), pt * Math.sin(bestPhi0), pt * bestCot});
+	}
+
+	/**
+	 * DAF weights at temperature T from the current state propagated through the hits without
+	 * updates: left/right hypotheses +-doca on the signed distance, plus an outlier hypothesis at V2_DAFCUT.
+	 */
+	private void assignDafWeights(RealVector state, ArrayList<Hit> hits, Propagator propagator, double T) {
+		KFitter probe = new KFitter(state, looseCovariance(state), propagator, materialHashMap);
+		double cut = Math.exp(-V2_DAFCUT / (2 * T));
+		try {
+			for (Hit hit : hits) {
+				probe.predict(hit, true);
+				double d = hit.signedDistance(probe.getStateEstimationVector());
+				double V = hit.getDocaVariance();
+				double plus  = Math.exp(-Math.pow(d - hit.getDoca(), 2) / (2 * T * V));
+				double minus = Math.exp(-Math.pow(d + hit.getDoca(), 2) / (2 * T * V));
+				double norm = plus + minus + cut;
+				hit.setDafWeights(plus / norm, minus / norm);
+			}
+		} catch (Exception e) {
+			// remaining hits keep their previous weights
+		}
+	}
+
+	private static RealMatrix forwardPrior() {
+		return MatrixUtils.createRealDiagonalMatrix(SEED_VARIANCES);
+	}
+
+	private static RealMatrix looseCovariance(RealVector state) {
+		double p = Math.sqrt(state.getSubVector(3, 3).dotProduct(state.getSubVector(3, 3)));
+		double sp2 = Math.pow(V2_PSIG * p, 2);
+		double sxy2 = V2_XYSIG * V2_XYSIG;
+		return MatrixUtils.createRealDiagonalMatrix(new double[]{sxy2, sxy2, V2_ZSIG * V2_ZSIG, sp2, sp2, sp2});
+	}
+
+	private static void markFailedV2(Track track, Exception e) {
+		track.setPositionAndMomentumVec(new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN});
+		track.set_chi2(-1);
+		track.set_ndf(-1);
+		track.set_kfFailed(true);
+		LOGGER.log(Level.FINE, "AHDC KF v2 fit failed", e);
+	}
+
 	public void set_Niter(int Niter) {this.Niter = Niter;}
 	public int  get_Niter() {return this.Niter;}
 	public void        set_particle(PDGParticle particle) {this.particle = particle;}

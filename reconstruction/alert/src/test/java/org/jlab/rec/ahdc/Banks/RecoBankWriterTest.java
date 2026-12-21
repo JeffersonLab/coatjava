@@ -23,6 +23,7 @@ import org.jlab.rec.ahdc.KalmanFilter.MaterialMap;
 import org.jlab.rec.ahdc.KalmanFilter.Propagator;
 import org.jlab.rec.ahdc.KalmanFilter.RungeKutta4;
 import org.jlab.rec.ahdc.KalmanFilter.Stepper;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.rec.alert.Track.Track;
 import org.jlab.rec.alert.Track.TrackCandidate;
 import org.junit.AfterClass;
@@ -98,6 +99,32 @@ public class RecoBankWriterTest {
             float pz = bank.getFloat("pz", r);
             double p = Math.sqrt(px * px + py * py + pz * pz);
             assertTrue("Zero/degenerate momentum at row " + r + ": p=" + p, p > 1e-9);
+        }
+    }
+
+    private static Track track(int id, double chi2) {
+        Track t = new Track(new TrackCandidate(new ArrayList<Hit>()));
+        t.set_trackId(id);
+        t.set_chi2(chi2);
+        return t;
+    }
+
+    /** With the tier-1 switch, a track list holding a null entry gives one AHDC::track row per non-null track. */
+    @Test
+    public void trackBankHasNoUnwrittenRow() {
+        AlertTier1.set(true);
+        try {
+            ArrayList<Track> l = new ArrayList<>();
+            l.add(track(1, 1.5));
+            l.add(null);
+            l.add(track(3, 3.5));
+            DataBank b = new RecoBankWriter().fillAHDCTrackBank(emptyEvent(), l);
+            assertEquals(2, b.rows());
+            assertEquals(1, b.getInt("trackid", 0));
+            assertEquals(3, b.getInt("trackid", 1));
+            assertEquals(3.5f, b.getFloat("chi2", 1), 1e-6);
+        } finally {
+            AlertTier1.set(false);
         }
     }
 

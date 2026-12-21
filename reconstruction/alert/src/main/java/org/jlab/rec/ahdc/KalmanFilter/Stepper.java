@@ -16,6 +16,7 @@ public class Stepper {
 	public double   h; // step size, managed in Propagator
 	public Material material; // managed in Propagator
 	public double   s; 
+	public double   sumRadLenFrac;
 	public double   sTot        = 0; 
 	public double   s_drift     = 0; 
 	public boolean  is_in_drift = false; 
@@ -32,6 +33,7 @@ public class Stepper {
 		this.h = stepper.h;
 		this.material = stepper.material;
 		this.s = stepper.s;
+		this.sumRadLenFrac = stepper.sumRadLenFrac;
 		this.sTot = stepper.sTot;
 		this.s_drift = stepper.s_drift;
 		this.is_in_drift = stepper.is_in_drift;
@@ -45,6 +47,7 @@ public class Stepper {
 		this.h = stepper.h;
 		this.material = stepper.material;
 		this.s = stepper.s;
+		this.sumRadLenFrac = stepper.sumRadLenFrac;
 		this.sTot = stepper.sTot;
 		this.s_drift = stepper.s_drift;
 		this.is_in_drift = stepper.is_in_drift;
@@ -55,6 +58,7 @@ public class Stepper {
     // the initialisation is done in the KFitter.predict()
 	public void initialize(boolean direction) {
 		this.s           = 0;
+		this.sumRadLenFrac = 0;
 		this.dEdx        = 0;
 		this.direction   = direction;
 		this.is_in_drift = false;

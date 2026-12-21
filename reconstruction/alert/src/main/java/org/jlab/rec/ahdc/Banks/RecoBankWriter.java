@@ -1,6 +1,7 @@
 package org.jlab.rec.ahdc.Banks;
 
 import org.apache.commons.math3.linear.RealMatrix;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.rec.alert.AI.InterCluster;
@@ -30,7 +31,7 @@ public class RecoBankWriter {
 			bank.setInt("wire", i, hitList.get(i).getWireId());
 			bank.setDouble("doca", i, hitList.get(i).getDoca());
 			bank.setDouble("residual", i, hitList.get(i).getResidual());
-			bank.setDouble("residual_LR", i, hitList.get(i).getResidual_LR());
+			bank.setDouble("residual_LR", i, AlertTier1.on() ? hitList.get(i).getDafWeight() : hitList.get(i).getResidual_LR());
 			bank.setDouble("time", i, hitList.get(i).getTime());
 			bank.setInt("adc", i, (int) hitList.get(i).getADC());
 			bank.setDouble("timeOverThreshold", i, hitList.get(i).getToT());
@@ -90,9 +91,16 @@ public class RecoBankWriter {
 		return bank;
 	}
 
+	/// Number of non-null entries (Tier-1 key): one bank row per written track, no unwritten rows.
+	static int nNonNull(ArrayList<Track> tracks) {
+		int n = 0;
+		for (Track t : tracks) if (t != null) n++;
+		return n;
+	}
+
 	public DataBank fillAHDCTrackBank(DataEvent event, ArrayList<Track> tracks) {
 
-		DataBank bank = event.createBank("AHDC::track", tracks.size());
+		DataBank bank = event.createBank("AHDC::track", AlertTier1.on() ? nNonNull(tracks) : tracks.size());
 
 		int row = 0;
 
@@ -116,7 +124,8 @@ public class RecoBankWriter {
 			bank.setInt("sum_adc", row, (int) track.get_sum_adc());
 			bank.setFloat("path", row, (float) track.get_path());
 			bank.setFloat("dEdx", row, (float) track.get_dEdx());
-			bank.setFloat("p_drift", row, (float) track.get_p_drift());
+			// p_drift of the track (set by the KF); -1 marks a classical-fallback track
+			bank.setFloat("p_drift", row, (track.getCandidate() != null && track.getCandidate().isFallback()) ? -1f : (float) track.get_p_drift());
 			bank.setFloat("chi2", row, (float) track.get_chi2());
 			bank.setFloat("sum_residuals", row, (float) track.get_sum_residuals());
 			row++;
