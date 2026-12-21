@@ -15,6 +15,7 @@ import org.jlab.io.base.DataEvent;
 import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.ahdc.Hit.HitReader;
+import org.jlab.service.ahdc.AHDCEngine;
 import org.jlab.utils.groups.IndexedTable;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -185,5 +186,22 @@ public class AlertStatusMapTest {
         HitReader eightArgReader = new HitReader(eventNoWire8, detector, false,
                 rawHitCuts, timeOffsets, t2d, tot, gains);
         assertEquals(7, eightArgReader.get_AHDCHits().size());
+    }
+
+    private static AHDCEngine engineWithKey(String value) {
+        return new AHDCEngine() {
+            @Override
+            public String getEngineConfigString(String key, String def) {
+                return "useStatusTable".equals(key) && value != null ? value : def;
+            }
+        };
+    }
+
+    /** Masking is opt-in: it is off without the YAML key, so no status table is requested. */
+    @Test
+    public void statusMaskingIsOffByDefault() {
+        assertFalse(AHDCEngine.useStatusTable(engineWithKey(null)));
+        assertFalse(AHDCEngine.useStatusTable(engineWithKey("false")));
+        assertTrue(AHDCEngine.useStatusTable(engineWithKey("true")));
     }
 }

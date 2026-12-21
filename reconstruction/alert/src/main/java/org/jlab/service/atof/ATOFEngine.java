@@ -61,7 +61,7 @@ public class ATOFEngine extends ReconstructionEngine {
     private IndexedTable atofAttenuationLengthTable;
     private IndexedTable atofTimeOffsetsTable;
     private volatile IndexedTable atofStatusTable;
-    private boolean statusApply = true;
+    private boolean statusApply = false;
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
@@ -144,7 +144,7 @@ public class ATOFEngine extends ReconstructionEngine {
         requireConstants(tableMap);
         this.getConstantsManager().setVariation("default");
         this.registerOutputBank("ATOF::hits", "ATOF::clusters");
-        statusApply = Boolean.parseBoolean(this.getEngineConfigString("useStatusTable", "true"));
+        statusApply = org.jlab.service.ahdc.AHDCEngine.useStatusTable(this);
         String useStartTimeString = "UseStartTime";
         if(this.getEngineConfigString(useStartTimeString)!=null) {
             if ("true".equals(this.getEngineConfigString(useStartTimeString)))

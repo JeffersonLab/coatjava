@@ -41,7 +41,7 @@ public class AHDCEngine extends ReconstructionEngine {
     private IndexedTable ahdcAdcGainsTable;
     private IndexedTable ahdcTimeOverThresholdTable;
     private volatile IndexedTable ahdcStatusTable;
-    private boolean statusApply = true;
+    private boolean statusApply = false;
 
     int Run = -1;
 
@@ -54,6 +54,11 @@ public class AHDCEngine extends ReconstructionEngine {
             variation = engine.getEngineConfigString("variation");
         }
         return (variation == null || variation.isBlank()) ? "default" : variation.trim();
+    }
+
+    /** Channel-status masking switch: the engine YAML key {@code useStatusTable}, off unless "true". */
+    public static boolean useStatusTable(ReconstructionEngine engine) {
+        return Boolean.parseBoolean(engine.getEngineConfigString("useStatusTable", "false"));
     }
 
     public static IndexedTable loadOptionalStatusTable(String tablePath, int nIndex, int run, String variation, String timestamp) {
@@ -78,7 +83,7 @@ public class AHDCEngine extends ReconstructionEngine {
 
     /** Logs once per run change whether channel-status masking is active for a detector. */
     public static void logStatusTable(String detector, boolean apply, IndexedTable table, int run) {
-        String state = !apply ? "masking disabled by useStatusTable"
+        String state = !apply ? "masking off (useStatusTable is not true)"
                 : table == null ? "status table not found, no masking"
                 : "status table found with " + table.getRowCount() + " rows, masking active";
         LOGGER.info(detector + " channel status, run " + run + ": " + state);
@@ -111,7 +116,7 @@ public class AHDCEngine extends ReconstructionEngine {
         this.getConstantsManager().setVariation("default");
         this.registerOutputBank("AHDC::hits");
 
-        statusApply = Boolean.parseBoolean(this.getEngineConfigString("useStatusTable", "true"));
+        statusApply = useStatusTable(this);
 
         return true;
     }
