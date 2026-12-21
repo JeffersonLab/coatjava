@@ -483,6 +483,162 @@
       }
     ]
   }, {
+    "name": "AHDC::gtrack",
+    "group": 23000,
+    "item": 28,
+    "info": "Reco global fit tracks (ALERT gfit key), one row per AHDC::track row, in the same order; matched to AHDC::kftrack by trackid",
+    "entries": [
+      {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "status",
+        "type": "B",
+        "info": "fit status: 0 ok, 1 not converged, 2 fewer than 3 hits, 3 propagation failure at a used hit, 4 non-finite result or exception, 5 not fitted (fewer hits than gfitMinHits): Kalman-filter state"
+      }, {
+        "name": "flags",
+        "type": "S",
+        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF row near the seed, 64 no electron vertex (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state"
+      }, {
+        "name": "x",
+        "type": "F",
+        "info": "x of the point of closest approach to the beam line in mm, NaN unless status 0"
+      }, {
+        "name": "y",
+        "type": "F",
+        "info": "y of the point of closest approach to the beam line in mm, NaN unless status 0"
+      }, {
+        "name": "z",
+        "type": "F",
+        "info": "z of the point of closest approach to the beam line in mm, NaN unless status 0"
+      }, {
+        "name": "px",
+        "type": "F",
+        "info": "px in MeV, NaN unless status 0"
+      }, {
+        "name": "py",
+        "type": "F",
+        "info": "py in MeV, NaN unless status 0"
+      }, {
+        "name": "pz",
+        "type": "F",
+        "info": "pz in MeV, NaN unless status 0"
+      }, {
+        "name": "d0",
+        "type": "F",
+        "info": "signed distance of closest approach to the beam line in mm, NaN unless status 0"
+      }, {
+        "name": "phi0",
+        "type": "F",
+        "info": "azimuth of the momentum at closest approach in rad, NaN unless status 0"
+      }, {
+        "name": "p",
+        "type": "F",
+        "info": "momentum in MeV, NaN unless status 0"
+      }, {
+        "name": "z0",
+        "type": "F",
+        "info": "z at closest approach in mm, NaN unless status 0"
+      }, {
+        "name": "theta",
+        "type": "F",
+        "info": "polar angle in rad, NaN unless status 0"
+      }, {
+        "name": "c00",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,0, NaN unless status 0"
+      }, {
+        "name": "c01",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,1"
+      }, {
+        "name": "c02",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,2"
+      }, {
+        "name": "c03",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,3"
+      }, {
+        "name": "c04",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,4"
+      }, {
+        "name": "c11",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,1"
+      }, {
+        "name": "c12",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,2"
+      }, {
+        "name": "c13",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,3"
+      }, {
+        "name": "c14",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,4"
+      }, {
+        "name": "c22",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,2"
+      }, {
+        "name": "c23",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,3"
+      }, {
+        "name": "c24",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,4"
+      }, {
+        "name": "c33",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 3,3"
+      }, {
+        "name": "c34",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 3,4"
+      }, {
+        "name": "c44",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 4,4"
+      }, {
+        "name": "cost",
+        "type": "F",
+        "info": "final cost (-2 log likelihood), NaN for status 2 and 4"
+      }, {
+        "name": "n_hits",
+        "type": "S",
+        "info": "number of hits in the final fit, recovered hits included"
+      }, {
+        "name": "n_added",
+        "type": "S",
+        "info": "number of hits added by recovery"
+      }, {
+        "name": "n_iter",
+        "type": "S",
+        "info": "number of Levenberg-Marquardt iterations"
+      }, {
+        "name": "n_min",
+        "type": "S",
+        "info": "number of distinct minima found (more than 3 sigma apart)"
+      }, {
+        "name": "atof_sector",
+        "type": "B",
+        "info": "ATOF::hits sector of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+      }, {
+        "name": "atof_layer",
+        "type": "B",
+        "info": "ATOF::hits layer of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+      }, {
+        "name": "atof_component",
+        "type": "B",
+        "info": "ATOF::hits component of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+      }
+    ]
+  }, {
     "name": "AHDC::mc",
     "group": 23000,
     "item": 22,
