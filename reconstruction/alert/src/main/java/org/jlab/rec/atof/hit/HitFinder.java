@@ -2,6 +2,7 @@ package org.jlab.rec.atof.hit;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.geom.base.Detector;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
@@ -72,7 +73,18 @@ public class HitFinder {
                          IndexedTable atofTimeOffsetsTable,
                          IndexedTable atofEffectiveVelocityTable,
                          int Run) {
-        findHits(event, atof, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, null);
+        findHits(event, atof, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, null, null);
+    }
+
+    /**
+     * As above, with an optional wedge time walk (null = off).
+     * @param timeWalk piecewise-linear W(ln ToT) built from /calibration/alert/atof/time_walk
+     */
+    public void findHits(DataEvent event, Detector atof, Float startTime,
+                         IndexedTable atofTimeOffsetsTable,
+                         IndexedTable atofEffectiveVelocityTable,
+                         int Run, TimeWalk timeWalk) {
+        findHits(event, atof, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, timeWalk, null);
     }
 
     /**
@@ -82,10 +94,13 @@ public class HitFinder {
     public void findHits(DataEvent event, Detector atof, Float startTime,
                          IndexedTable atofTimeOffsetsTable,
                          IndexedTable atofEffectiveVelocityTable,
-                         int Run, IndexedTable atofStatusTable) {
+                         int Run, TimeWalk timeWalk, IndexedTable atofStatusTable) {
         //For each event a list of bar hits and a list of wedge hits are filled
         this.barHits.clear();
         this.wedgeHits.clear();
+        if (AlertTier1.on() && !event.hasBank("ATOF::tdc")) {
+            return;
+        }
         //They are read from the ATOF TDC bank
         DataBank bank = event.getBank("ATOF::tdc");
         //Check that the event start time is defined are done in the engine
@@ -115,9 +130,9 @@ public class HitFinder {
             int tot = bank.getInt("ToT", i);
 
             //Building a Hit
-            ATOFHit hit = new ATOFHit(sector, layer, component, order, tdc, tot, startTime, atof, atofTimeOffsetsTable, Run);
-            if (hit.getEnergy() < 0.01) {
-                continue; //energy threshold
+            ATOFHit hit = new ATOFHit(sector, layer, component, order, tdc, tot, startTime, atof, atofTimeOffsetsTable, Run, timeWalk);
+            if (hit.getEnergy() < 0.01 || (AlertTier1.on() && (!Double.isFinite(hit.getEnergy()) || !Double.isFinite(hit.getTime())))) {
+                continue; //energy threshold or non-finite hit
             }
 
             //Sorting the hits into wedge, upstream and downstream bar hits
@@ -151,8 +166,10 @@ public class HitFinder {
                 if (this_hit_up.matchBar(this_hit_down)) {
                     //Bar hits are matched to ahdc tracks and listed
                     BarHit this_bar_hit = new BarHit(this_hit_down, this_hit_up, atofEffectiveVelocityTable);
-                    //Only add bar hits for which the time sum is in time
-                    if(!this_bar_hit.isInTime()) continue;
+                    //Only add bar hits for which the time sum is in time and kinematics are finite
+                    if (!this_bar_hit.isInTime() || (AlertTier1.on() && (!Double.isFinite(this_bar_hit.getTime()) || !Double.isFinite(this_bar_hit.getZ())))) {
+                        continue;
+                    }
                     this.barHits.add(this_bar_hit);
                     countMatches++;
                 }

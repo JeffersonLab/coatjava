@@ -29,6 +29,8 @@ public class ATOFHit {
     int idTDC;
     private IndexedTable atofTimeOffsetsTable;
     private int Run;
+    //Optional piecewise-linear time walk W(ln ToT) for wedge hits (null = no walk)
+    private TimeWalk timeWalk;
     
 
     public int getSector() {
@@ -248,6 +250,10 @@ public class ATOFHit {
         double dt = (this.Run - intersect) * slope;
         //Hit time.
         this.time = this.time - distance_to_sipm / veff + timeOffset - dt;
+        //Wedge time walk: t_corr = t - W(ToT); W is zero at the component median ToT, its level lives in t0
+        if (this.timeWalk != null && "wedge".equals(this.type)) {
+            this.time -= this.timeWalk.correction(this.component, this.tot);
+        }
         return 0;
     }
 
@@ -396,6 +402,15 @@ public class ATOFHit {
      */
     public ATOFHit(int sector, int layer, int component, int order, int tdc, int tot, Float startTime, Detector atof,
                    IndexedTable atofTimeOffsetsTable, int Run) {
+        this(sector, layer, component, order, tdc, tot, startTime, atof, atofTimeOffsetsTable, Run, null);
+    }
+
+    /**
+     * Same as above with an optional time walk correction (null = off).
+     * @param timeWalk piecewise-linear W(ln ToT) per component, applied to wedge hits only
+     */
+    public ATOFHit(int sector, int layer, int component, int order, int tdc, int tot, Float startTime, Detector atof,
+                   IndexedTable atofTimeOffsetsTable, int Run, TimeWalk timeWalk) {
         this.sector = sector;
         this.layer = layer;
         this.component = component;
@@ -407,6 +422,7 @@ public class ATOFHit {
         this.isInACluster = false;
         
         this.Run = Run;
+        this.timeWalk = timeWalk;
 
         this.makeType();
         this.convertTdcToTime();
