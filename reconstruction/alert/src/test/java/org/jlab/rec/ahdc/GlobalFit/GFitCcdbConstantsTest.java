@@ -107,6 +107,22 @@ public class GFitCcdbConstantsTest {
 		assertArrayEquals(p.recalScale(), a.recalScale(), 0.0);
 	}
 
+	/** a bar without a row in a present gfit_bar_z: offset 0, scale 1; the other bars keep their values. */
+	@Test
+	public void missingBarZRowIsNeutral() {
+		Map<String, IndexedTable> m = tables();
+		IndexedTable bar = new IndexedTable(3, "offset:scale");
+		bar.addEntry(0, 1, 10);
+		bar.setDoubleValue(2.5, "offset", 0, 1, 10);
+		bar.setDoubleValue(1.1, "scale", 0, 1, 10);
+		m.put(CcdbConstants.ATOF_BAR_Z, bar);
+		AtofPositionTable t = new CcdbConstants((run, name) -> m.get(name)).atofPosition(1);
+		for (int b = 0; b < 60; b++) {
+			assertEquals(b == 1 ? 2.5 : 0.0, t.recalOffset()[b], 0.0);
+			assertEquals(b == 1 ? 1.1 : 1.0, t.recalScale()[b], 0.0);
+		}
+	}
+
 	/** gfit_position absent: no ATOF term, bit-identical to a present table with eta_w = eta_b = 0 (all other values 1). */
 	@Test
 	public void absentPositionHasNoAtofTerm() {

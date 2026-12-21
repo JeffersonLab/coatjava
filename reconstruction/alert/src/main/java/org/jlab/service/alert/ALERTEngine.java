@@ -105,7 +105,8 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  * its AHDC::gtrack row has status 5, flag 4096 and the Kalman-filter state. With the master key on, the fit uses the
  * high-rate configuration, or the low-rate one while the running mean of ATOF wedges per event is below 14; the mean counts the
  * events with tracks of the run processed so far, so the choice depends on the processing order. With the
- * key off it is the stock fit.
+ * key off it is the stock fit. Use {@code gfit} together with {@code hcTier1}: with the master key off the fit subtracts the event
+ * start time from the ATOF::hits times, from which the ATOF engine has already subtracted it, and {@link #init()} logs a WARNING.
  *
  * The master key {@code hcTier1: "true"} (global section of the YAML, see {@link AlertTier1}; off by default) turns on the
  * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
@@ -206,8 +207,8 @@ public class ALERTEngine extends ReconstructionEngine {
                         AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"));
                 LOGGER.info("ALERT global fit table " + name + ", run " + run + ": " + (t != null
                         ? "found with " + t.getRowCount() + " rows"
-                        : name.equals(CcdbConstants.ATOF_POSITION) ? "not found, no ATOF term in the fit"
-                        : "not found, neutral bar z recalibration (offset 0, scale 1)"));
+                        : name.equals(CcdbConstants.ATOF_POSITION) ? "not available, no ATOF term in the fit"
+                        : "not available, neutral bar z recalibration (offset 0, scale 1)"));
                 gfitNewTables.put(name, t);
             }
             return gfitNewTables.get(name);
@@ -322,6 +323,7 @@ public class ALERTEngine extends ReconstructionEngine {
         tableMap.put("/calibration/alert/ahdc/gains", 3);
         if (gfitOn) {
             boolean tier1 = AlertTier1.on();
+            if (!tier1) LOGGER.warning("ALERT gfit is on without hcTier1: the event start time is subtracted twice from the ATOF times of the fit");
             gfit = new GFitEngineAdapter(gfitRecovery, tier1, tier1 ? GFitConfig.Regime.AUTO : GFitConfig.Regime.HIGH, gfitMinHits, gfitWallUm);
             tableMap.putAll(gfit.officialTables());
         }

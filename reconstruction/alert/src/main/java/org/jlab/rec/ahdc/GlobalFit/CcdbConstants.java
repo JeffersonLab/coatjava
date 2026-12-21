@@ -14,8 +14,8 @@ import org.jlab.utils.groups.IndexedTable;
  * {@code t_off ... t_fbg} are the bank-time entries of the position table.
  * <p>
  * The two ATOF tables are optional. Without gfit_position the ATOF term contributes nothing (response eta_w = eta_b = 0,
- * all other values 1, as a present table with those values); without gfit_bar_z the bar recalibration has offset 0 and
- * scale 1. A value asked for from the beam table when the source does not have it (null) throws {@link MissingTableException}.
+ * all other values 1, as a present table with those values); without gfit_bar_z, or for a bar
+ * with no row in it, the bar recalibration has offset 0 and scale 1. A value asked for from the beam table when the source does not have it (null) throws {@link MissingTableException}.
  */
 public final class CcdbConstants implements GFitConstants {
 
@@ -72,8 +72,9 @@ public final class CcdbConstants implements GFitConstants {
 		IndexedTable pos = source.table(run, ATOF_POSITION), barZ = source.table(run, ATOF_BAR_Z);
 		double[] bz = new double[2 * 2 * AtofPositionTable.NBAR];      // bz_recal flat 2 x 60 x 2: [0, b, 0] offset, [1, b, 0] scale
 		for (int b = 0; b < AtofPositionTable.NBAR; b++) {
-			bz[2 * b] = barZ == null ? 0.0 : barZ.getDoubleValue("offset", b / 4, b % 4, 10);
-			bz[2 * AtofPositionTable.NBAR + 2 * b] = barZ == null ? 1.0 : barZ.getDoubleValue("scale", b / 4, b % 4, 10);
+			boolean row = barZ != null && barZ.hasEntry(b / 4, b % 4, 10);      // a missing row reads as scale 0
+			bz[2 * b] = row ? barZ.getDoubleValue("offset", b / 4, b % 4, 10) : 0.0;
+			bz[2 * AtofPositionTable.NBAR + 2 * b] = row ? barZ.getDoubleValue("scale", b / 4, b % 4, 10) : 1.0;
 		}
 		ToDoubleFunction<String> key = pos == null ? k -> k.startsWith("eta_") ? 0.0 : 1.0 : k -> pos.getDoubleValue(column(k), 0, 0, 0);
 		return AtofPositionTable.fromKeys(key, bz).withForceW(AlertTier1.on());

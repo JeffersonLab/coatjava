@@ -63,6 +63,10 @@ public class AHDCEngine extends ReconstructionEngine {
         return Boolean.parseBoolean(engine.getEngineConfigString("useStatusTable", "false"));
     }
 
+    /**
+     * Reads a CCDB table that may be absent: null when CCDB has no such table, or no data in it for the run (logged at FINE).
+     * Any other failure, e.g. of the connection, also gives null but is logged as a WARNING, so it cannot pass for an absent table.
+     */
     public static IndexedTable loadOptionalStatusTable(String tablePath, int nIndex, int run, String variation, String timestamp) {
         String var = (variation == null || variation.isBlank()) ? "default" : variation.trim();
         DatabaseConstantProvider cp = null;
@@ -74,7 +78,9 @@ public class AHDCEngine extends ReconstructionEngine {
             }
             return null;
         } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Optional CCDB table " + tablePath + " unavailable for run " + run + " variation " + var, e);
+            boolean absent = isAbsent(e);
+            LOGGER.log(absent ? Level.FINE : Level.WARNING, "Optional CCDB table " + tablePath
+                    + (absent ? " absent" : " could not be read") + " for run " + run + " variation " + var, e);
             return null;
         } finally {
             if (cp != null) {
@@ -83,10 +89,16 @@ public class AHDCEngine extends ReconstructionEngine {
         }
     }
 
+    /** True for the exceptions with which the CCDB library reports a missing directory, a missing table or no data for the run. */
+    private static boolean isAbsent(Exception e) {
+        String m = e.getMessage();
+        return m != null && (m.startsWith("Directory with path") || m.startsWith("TypeTable with name") || m.startsWith("No data found for run"));
+    }
+
     /** Logs once per run change whether channel-status masking is active for a detector. */
     public static void logStatusTable(String detector, boolean apply, IndexedTable table, int run) {
         String state = !apply ? "masking off (useStatusTable is not true)"
-                : table == null ? "status table not found, no masking"
+                : table == null ? "no status table available, no masking"
                 : "status table found with " + table.getRowCount() + " rows, masking active";
         LOGGER.info(detector + " channel status, run " + run + ": " + state);
     }
