@@ -39,7 +39,25 @@ public class ClusterFinder {
     }
 
     static HitMapPool pool = new HitMapPool();
-    
+
+    /**
+     * Status test applied to every hit before clustering.
+     * Bit 2 (time window) rejects the hit only when timeCuts is on,
+     * bit 4 (HV below the first threshold) only when bmtHVCuts is on,
+     * and bits 0, 1 and 3 always reject it. Bits 5 and 6 do not.
+     *
+     * @param hit the hit
+     * @return true if the hit can be used to build clusters
+     */
+    public static boolean passesStatusCuts(Hit hit) {
+        int status = hit.getStrip().getStatus();
+        if (Constants.getInstance().timeCuts && (status & 0b00100) != 0) // bit2 for time range
+            return false;
+        if (Constants.getInstance().bmtHVCuts && (status & 0b10000) != 0) // bit4 for inefficiency HV
+            return false;
+        return (status & 0b1011) == 0;
+    }
+
     public static ArrayList<Cluster> findClusters(List<Hit> hits2) // the number of strips depends on the layer 
     {
         // a Hit Array is used to identify clusters		
@@ -51,14 +69,8 @@ public class ClusterFinder {
 
             if (hit.getStrip().getStrip() == -1)
                 continue;
-            
-            if(Constants.getInstance().timeCuts && (hit.getStrip().getStatus() & 0b00100) != 0) // bit2 for time range
-                continue;
-            
-            if(Constants.getInstance().bmtHVCuts && (hit.getStrip().getStatus() & 0b10000) != 0) // bit4 for inefficiency HV
-                continue;
 
-            if ((hit.getStrip().getStatus() & 0b1011) != 0)
+            if (!passesStatusCuts(hit))
                 continue;
 
             int w = hit.getStrip().getStrip();
