@@ -19,7 +19,7 @@ import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-public class HitReaderStageATest {
+public class HitReaderCutsTest {
 
     // Tier-1 switch on for this class.
     @BeforeClass
