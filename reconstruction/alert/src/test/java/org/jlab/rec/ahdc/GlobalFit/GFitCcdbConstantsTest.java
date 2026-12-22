@@ -2,6 +2,7 @@ package org.jlab.rec.ahdc.GlobalFit;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -20,14 +21,18 @@ public class GFitCcdbConstantsTest {
 		"bz_sig2", "bz_f2", "bphi_sig", "bphi_off", "eta_w", "eta_b", "rho_w", "rho_b"};
 	private static final String[] TIME = {"off", "s1", "s2", "f2", "mlate", "slate", "flate", "fbg"};
 
-	/** beam (0.05, -0.02) cm plus offset (-0.15, 0.03) cm; spatial column i has the value 1 + i, time column j the value 100 + j. */
+	private static IndexedTable xy(double x, double y) {
+		IndexedTable t = new IndexedTable(3, "x_offset:y_offset");
+		t.addEntry(0, 0, 0);
+		t.setDoubleValue(x, "x_offset", 0, 0, 0);
+		t.setDoubleValue(y, "y_offset", 0, 0, 0);
+		return t;
+	}
+
+	/** beam (0.05, -0.02) cm; spatial column i has the value 1 + i, time column j the value 100 + j. */
 	private static Map<String, IndexedTable> tables() {
 		Map<String, IndexedTable> m = new HashMap<>();
-		IndexedTable beam = new IndexedTable(3, "x_offset:y_offset");
-		beam.addEntry(0, 0, 0);
-		beam.setDoubleValue(0.05, "x_offset", 0, 0, 0);
-		beam.setDoubleValue(-0.02, "y_offset", 0, 0, 0);
-		m.put(CcdbConstants.BEAM, beam);
+		m.put(CcdbConstants.BEAM, xy(0.05, -0.02));
 
 		String[] names = new String[SPATIAL.length + 1 + TIME.length];
 		for (int i = 0; i < SPATIAL.length; i++) names[i] = SPATIAL[i];
@@ -55,6 +60,22 @@ public class GFitCcdbConstantsTest {
 		Map<String, IndexedTable> m = tables();
 		CcdbConstants c = new CcdbConstants((run, name) -> m.get(name));
 		assertArrayEquals(new double[] {0.5, -0.2}, c.beamXY(1), 1e-12);
+	}
+
+	/** the ALERT offset is in cm and is added to the beam position, component by component, with its own sign. */
+	@Test
+	public void beamOffsetIsAdded() {
+		Map<String, IndexedTable> m = tables();
+		m.put(CcdbConstants.BEAM_OFFSET, xy(-0.15, 0.03));
+		CcdbConstants c = new CcdbConstants((run, name) -> m.get(name));
+		assertArrayEquals(new double[] {-1.0, 0.1}, c.beamXY(1), 1e-12);
+	}
+
+	/** the offset is no substitute for the beam position, which stays required. */
+	@Test
+	public void beamOffsetAloneIsNotEnough() {
+		Map<String, IndexedTable> m = new HashMap<>(Map.of(CcdbConstants.BEAM_OFFSET, xy(-0.15, 0.03)));
+		assertThrows(CcdbConstants.MissingTableException.class, () -> new CcdbConstants((run, name) -> m.get(name)).beamXY(1));
 	}
 
 	@Test

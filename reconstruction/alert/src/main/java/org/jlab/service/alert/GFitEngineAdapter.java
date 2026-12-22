@@ -57,7 +57,7 @@ import org.jlab.utils.groups.IndexedTable;
  * Per run: field grid sampled from the solenoid map as MAGFIELDS configured it, wire geometry from the engine's detector,
  * beam position and ATOF tables from CCDB. The tables come through a {@link CcdbConstants.TableSource}. The beam position (and,
  * with recovery, the AHDC time tables) are in the official CCDB and are required by the engine through
- * {@code requireConstants} ({@link #officialTables()}). The two ATOF tables {@link #NEW_TABLES} do not exist in the official
+ * {@code requireConstants} ({@link #officialTables()}). The two ATOF tables and the ALERT beam offset ({@link #NEW_TABLES}) do not exist in the official
  * CCDB and are optional: the engine must not require them (the ConstantsManager would halt the whole ALERT engine for a missing
  * one), so the source it passes reads them through a tolerant loader that returns null for a missing table; see
  * {@link CcdbConstants} for the values used then.
@@ -120,8 +120,8 @@ final class GFitEngineAdapter {
         return c.withAtofTimeHasStartSub(tier1 && atofTimeHasStartSub);
     }
 
-    /** the tables of the fit that are not in the official CCDB: the ATOF position parameters and bar z recalibration. */
-    static final Set<String> NEW_TABLES = Set.of(CcdbConstants.ATOF_POSITION, CcdbConstants.ATOF_BAR_Z);
+    /** the tables of the fit that are not in the official CCDB: the ATOF position parameters, the bar z recalibration and the ALERT beam offset. */
+    static final Set<String> NEW_TABLES = Set.of(CcdbConstants.ATOF_POSITION, CcdbConstants.ATOF_BAR_Z, CcdbConstants.BEAM_OFFSET);
 
     /** all CCDB tables the fit needs, name to index depth; the per-run check uses this list. */
     Map<String, Integer> requiredTables() {

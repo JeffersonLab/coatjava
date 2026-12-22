@@ -9,8 +9,9 @@ import org.jlab.utils.groups.IndexedTable;
 /**
  * {@link GFitConstants} read from CCDB tables. The tables come through a {@link TableSource} that the caller provides
  * (the ALERT engine passes its constants lookup); this class is the only one of the package that knows
- * {@link IndexedTable}. The beam position is 10 x /geometry/beam/position, cm to mm,
- * index (0, 0, 0). The ATOF table comes from /calibration/alert/atof/gfit_position and gfit_bar_z; its time columns
+ * {@link IndexedTable}. The beam position is 10 x (/geometry/beam/position + /geometry/alert/ahdc/beam_offset), cm to mm,
+ * index (0, 0, 0); the second table is optional, without it the offset is zero. The ATOF table comes from
+ * /calibration/alert/atof/gfit_position and gfit_bar_z; its time columns
  * {@code t_off ... t_fbg} are the bank-time entries of the position table.
  * <p>
  * The two ATOF tables are optional. Without gfit_position the ATOF term contributes nothing (response eta_w = eta_b = 0,
@@ -19,7 +20,7 @@ import org.jlab.utils.groups.IndexedTable;
  */
 public final class CcdbConstants implements GFitConstants {
 
-	public static final String BEAM = "/geometry/beam/position",
+	public static final String BEAM = "/geometry/beam/position", BEAM_OFFSET = "/geometry/alert/ahdc/beam_offset",
 		ATOF_POSITION = "/calibration/alert/atof/gfit_position", ATOF_BAR_Z = "/calibration/alert/atof/gfit_bar_z";
 
 	private static final String[] BEAM_TABLES = {BEAM};
@@ -63,8 +64,13 @@ public final class CcdbConstants implements GFitConstants {
 
 	@Override
 	public double[] beamXY(int run) {
-		IndexedTable[] t = tables(run, BEAM_TABLES);
-		return new double[] {10.0 * t[0].getDoubleValue("x_offset", 0, 0, 0), 10.0 * t[0].getDoubleValue("y_offset", 0, 0, 0)};
+		IndexedTable beam = tables(run, BEAM_TABLES)[0], offset = source.table(run, BEAM_OFFSET);
+		double x = beam.getDoubleValue("x_offset", 0, 0, 0), y = beam.getDoubleValue("y_offset", 0, 0, 0);
+		if (offset != null) {
+			x += offset.getDoubleValue("x_offset", 0, 0, 0);
+			y += offset.getDoubleValue("y_offset", 0, 0, 0);
+		}
+		return new double[] {10.0 * x, 10.0 * y};
 	}
 
 	@Override

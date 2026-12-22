@@ -47,13 +47,23 @@ public class ALERTEngineConfigTest {
 
     @Test
     public void gfitBadValue() {
-        for (String key : new String[] {"gfit", "gfitRecovery"}) {
+        for (String key : new String[] {"gfit", "gfitRecovery", "useBeamOffsetTable"}) {
             Map<String, String> config = new HashMap<>();
             config.put(key, "maybe");
             boolean[] ok = new boolean[1];
             configured(config, ok);
             assertFalse(key, ok[0]);
         }
+    }
+
+    @Test
+    public void beamOffsetIsOptIn() {
+        boolean[] ok = new boolean[1];
+        assertFalse(configured(new HashMap<>(), ok).isBeamOffsetOn());
+        assertTrue(ok[0]);
+        assertFalse(configured(Map.of("useBeamOffsetTable", "false"), ok).isBeamOffsetOn());
+        assertTrue(configured(Map.of("useBeamOffsetTable", "true"), ok).isBeamOffsetOn());
+        assertTrue(ok[0]);
     }
 
     @Test
@@ -130,12 +140,13 @@ public class ALERTEngineConfigTest {
     }
 
     /**
-     * the engine requires (requireConstants) only the tables of the official CCDB: the two new ATOF tables are not in it and are read
+     * the engine requires (requireConstants) only the tables of the official CCDB: the two new ATOF tables and the beam offset are not in it and are read
      * through the tolerant loader instead, so a CCDB without them cannot halt the engine.
      */
     @Test
     public void onlyOfficialTablesAreRequiredFromTheConstantsManager() {
-        assertEquals(Set.of("/calibration/alert/atof/gfit_position", "/calibration/alert/atof/gfit_bar_z"), GFitEngineAdapter.NEW_TABLES);
+        assertEquals(Set.of("/calibration/alert/atof/gfit_position", "/calibration/alert/atof/gfit_bar_z",
+            "/geometry/alert/ahdc/beam_offset"), GFitEngineAdapter.NEW_TABLES);
         Map<String, Integer> with = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
         Map<String, Integer> without = new GFitEngineAdapter(false, true, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
         assertEquals(Set.of("/geometry/beam/position", "/calibration/alert/ahdc/time_offsets",
