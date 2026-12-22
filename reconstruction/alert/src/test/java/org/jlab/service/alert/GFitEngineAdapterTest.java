@@ -334,14 +334,14 @@ public class GFitEngineAdapterTest {
     public void regimeSelection() {
         double[] beam = {-1.05, 0.0};
         GFitEngineAdapter.Fits high = fits(GFitConfig.highRateDefault(), beam), low = fits(GFitConfig.lowRateDefault(), beam);
-        GFitEngineAdapter.RunContext single = new GFitEngineAdapter.RunContext(1, null, 0.0, true, Collections.emptyList(), high, null, null, null,
+        GFitEngineAdapter.RunContext single = new GFitEngineAdapter.RunContext(1, null, true, Collections.emptyList(), high, null, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(high, single.selectFits(emptyEvent()));
 
-        GFitEngineAdapter.RunContext lowRun = new GFitEngineAdapter.RunContext(1, null, 0.0, true, Collections.emptyList(), high, low, null, null,
+        GFitEngineAdapter.RunContext lowRun = new GFitEngineAdapter.RunContext(1, null, true, Collections.emptyList(), high, low, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(low, lowRun.selectFits(atofEvent(9)));
-        GFitEngineAdapter.RunContext highRun = new GFitEngineAdapter.RunContext(2, null, 0.0, true, Collections.emptyList(), high, low, null, null,
+        GFitEngineAdapter.RunContext highRun = new GFitEngineAdapter.RunContext(2, null, true, Collections.emptyList(), high, low, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(high, highRun.selectFits(atofEvent(20)));
     }

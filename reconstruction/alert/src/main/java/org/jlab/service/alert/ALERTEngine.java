@@ -236,7 +236,7 @@ public class ALERTEngine extends ReconstructionEngine {
      * A table of the fit: the tables of {@link GFitEngineAdapter#NEW_TABLES} are not in the official CCDB and come through the
      * tolerant loader (read once per run, null when missing), the others from the constants manager.
      */
-    private IndexedTable gfitTable(int run, String name) {
+    IndexedTable gfitTable(int run, String name) {
         if (!GFitEngineAdapter.NEW_TABLES.contains(name)) return this.getConstantsManager().getConstants(run, name);
         synchronized (gfitNewTables) {
             if (run != gfitNewTablesRun) {
@@ -436,6 +436,7 @@ public class ALERTEngine extends ReconstructionEngine {
         }
 
         final RunConstants constants = runConstants(newRun);
+        if (getFatal()) return false; // a table of the run could not be read
         final double beamX = constants.beam[0];
         final double beamY = constants.beam[1];
 

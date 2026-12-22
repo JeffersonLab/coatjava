@@ -208,8 +208,6 @@ class GFitEngineAdapter {
     static final class RunContext {
         final int run;
         final AlertDCDetector det;
-        /** AHDC position [mm] in the lab, lab z = AHDC z + vzShift. */
-        final double vzShift;
         /** the run has the ATOF position parameters. */
         final boolean atofTerm;
         /** missing CCDB tables; the fit is skipped when not empty. */
@@ -219,9 +217,9 @@ class GFitEngineAdapter {
         final double wedgesThresh;
         final AtomicLong autoEvents = new AtomicLong(), autoWedges = new AtomicLong();
 
-        RunContext(int run, AlertDCDetector det, double vzShift, boolean atofTerm, List<String> missing, Fits fits, Fits fitsLow, IndexedTable t0, IndexedTable t2d,
+        RunContext(int run, AlertDCDetector det, boolean atofTerm, List<String> missing, Fits fits, Fits fitsLow, IndexedTable t0, IndexedTable t2d,
                 double wedgesThresh) {
-            this.run = run; this.det = det; this.vzShift = vzShift; this.atofTerm = atofTerm; this.missing = missing; this.fits = fits; this.fitsLow = fitsLow;
+            this.run = run; this.det = det; this.atofTerm = atofTerm; this.missing = missing; this.fits = fits; this.fitsLow = fitsLow;
             this.t0 = t0; this.t2d = t2d; this.wedgesThresh = wedgesThresh;
         }
 
@@ -277,7 +275,7 @@ class GFitEngineAdapter {
                 LOGGER.severe("ALERT global fit skipped for run " + run + " (no AHDC::gtrack): CCDB table(s) missing: "
                         + String.join(", ", missing));
             }
-            c = new RunContext(run, det, vzShift, atofTerm, missing, fits, fitsLow, t0, t2d, WEDGES_THRESH);
+            c = new RunContext(run, det, atofTerm, missing, fits, fitsLow, t0, t2d, WEDGES_THRESH);
             ctx = c;
             return c;
         }
