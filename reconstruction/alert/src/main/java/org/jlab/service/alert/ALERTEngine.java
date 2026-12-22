@@ -91,12 +91,13 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  *                        # (AI_MLP | CV_Distance | CV_Hough | AI_GNN)
  *       gfit: "false"          # event-level global track fit, writes AHDC::gtrack
  *       gfitRecovery: "true"   # hit recovery after the fit (only with gfit)
- *       # gfitMinHits: 5       # optional: fit only tracks with at least this many fit hits (only with gfit); absent = all tracks
- *       # gfitWallUm: 55       # optional: target wall [um] of the fit, a number in [0, 1000); absent = the default wall
+ *       # gfitMinHits: "5"     # optional: fit only tracks with at least this many fit hits (only with gfit); absent = all tracks
+ *       # gfitWallUm: "55"     # optional: target wall [um] of the fit, a number in [0, 1000); absent = the default wall
  * }</pre>
  *
  * The switches {@code gfit} and {@code gfitRecovery} accept only "true" or "false", {@code gfitMinHits} a non-negative integer and
- * {@code gfitWallUm} a number in [0, 1000); any other value makes {@link #init()} fail. With {@code gfit} off the engine
+ * {@code gfitWallUm} a number in [0, 1000); any other value
+ * stops the engine. Quote every value: a number without quotes aborts the reading of the YAML configuration. With {@code gfit} off the engine
  * output is unchanged and nothing of the fit is loaded. With it on, the fit runs after the second Kalman-filter pass and needs
  * the CCDB table /geometry/beam/position (plus /calibration/alert/ahdc/time_offsets and
  * time_to_distance_wire with recovery), which are required through {@code requireConstants}. The optional tables
@@ -360,7 +361,10 @@ public class ALERTEngine extends ReconstructionEngine {
     public boolean init() {
         tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
 
-        if (!readGfitConfig()) return false;
+        if (!readGfitConfig()) {
+            setFatal(); // the framework ignores the return value of init()
+            return false;
+        }
 
         rbc = new RecoBankWriter();
 

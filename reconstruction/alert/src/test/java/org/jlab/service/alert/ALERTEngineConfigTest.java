@@ -96,6 +96,22 @@ public class ALERTEngineConfigTest {
         }
     }
 
+    /** a wrong value stops the engine: the framework does not look at what init() returns. */
+    @Test
+    public void invalidValueStopsTheEngine() {
+        ALERTEngine engine = new ALERTEngine() {
+            @Override
+            public String getEngineConfigString(String key) { return "gfit".equals(key) ? "yes" : null; }
+        };
+        try {
+            assertFalse(engine.init());
+            assertTrue(engine.getFatal());
+            assertFalse(engine.processDataEventUser(allBanks()));
+        } finally {
+            AlertTier1.set(false);
+        }
+    }
+
     /** the master key picks the fit configuration: high-rate when on, the stock fit when off. */
     @Test
     public void fitConfigFollowsMasterKey() {
