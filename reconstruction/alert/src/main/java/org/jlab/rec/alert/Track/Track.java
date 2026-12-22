@@ -25,6 +25,7 @@ public class Track {
 
 	private double sum_residuals = 0; ///< sum of residuals (mm)
 	private double chi2    = 0;  ///< sum of residuals^2 (mm^2)
+	private boolean kfFailed = false; ///< the last Kalman fit of this track threw
 	// AHDC::track
 	private double x0  = 0;
 	private double y0  = 0;
@@ -97,6 +98,8 @@ public class Track {
 	public void set_chi2(double _chi2) { chi2 = _chi2;}
 	public void set_sum_residuals(double _sum_residuals) { sum_residuals = _sum_residuals;}
 	public double get_chi2() {return chi2;}
+	public void set_kfFailed(boolean _kfFailed) { kfFailed = _kfFailed;}
+	public boolean is_kfFailed() {return kfFailed;}
 	public double get_sum_residuals() {return sum_residuals;}
 	// AHDC::track
 	public void set_p_drift(double _p_drift) { p_drift = _p_drift;}
@@ -196,6 +199,14 @@ public class Track {
 	int ATOF_region = 0; // is n if the trach reaches Sn, 0 otherwise (i.e does not reach S1)
 
 	// Projection of the Track on the ATOF surfaces
+	/** Forgets the projection on the ATOF surfaces, so that a fit does not keep the one of an earlier fit. */
+	public void clearATOFProjection() {
+		ATOF_S1_stepper = null;
+		ATOF_S2_stepper = null;
+		ATOF_S3_stepper = null;
+		ATOF_region = 0;
+	}
+
 	public void set_ATOF_S1_stepper(Stepper _stepper) {this.ATOF_S1_stepper = _stepper;}
 	public void set_ATOF_S2_stepper(Stepper _stepper) {this.ATOF_S2_stepper = _stepper;}
 	public void set_ATOF_S3_stepper(Stepper _stepper) {this.ATOF_S3_stepper = _stepper;}
