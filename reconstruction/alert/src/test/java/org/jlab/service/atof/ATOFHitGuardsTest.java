@@ -24,7 +24,7 @@ import static org.junit.Assert.*;
 /**
  * Unit tests for the ATOF Tier-1 hit guards.
  */
-public class ATOFStageCDTest {
+public class ATOFHitGuardsTest {
 
     // The tests assert tier-1 behaviour: the switch is on for the whole class and off afterwards
     @BeforeClass
@@ -100,7 +100,7 @@ public class ATOFStageCDTest {
         assertTrue(event.hasBank("ATOF::clusters"));
         assertFalse(event.hasBank("REC::Event"));
 
-        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\"}");
+        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\",\"hcTier1\":\"true\"}");
         assertTrue(engine.init());
         assertTrue(engine.processDataEventUser(event));
 
@@ -128,7 +128,7 @@ public class ATOFStageCDTest {
         event.appendBank(event.createBank("ATOF::hits", 1));
         event.appendBank(event.createBank("ATOF::clusters", 1));
 
-        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\"}");
+        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\",\"hcTier1\":\"true\"}");
         assertTrue(engine.init());
         assertTrue(engine.processDataEventUser(event));
 
@@ -165,22 +165,24 @@ public class ATOFStageCDTest {
         DataBank rec = dataEvt.createBank("REC::Event", 1);
         rec.setFloat("startTime", 0, 88.5f);
         dataEvt.appendBank(rec);
-        assertEquals(0.0, ALERTEngine.wedgeTimeOrigin(dataEvt, false), 1e-12);
+        assertEquals(0.0, ALERTEngine.wedgeTimeOrigin(dataEvt, false, true), 1e-12);
+        // UseStartTime: "false" leaves the start time in the hit times
+        assertEquals(dataEvt.getBank("REC::Event").getFloat("startTime", 0), ALERTEngine.wedgeTimeOrigin(dataEvt, false, false), 1e-12);
 
         // Sentinel startTime (-1000) returns NaN
         DataEvent sentinelEvt = emptyEvent();
         DataBank recBad = sentinelEvt.createBank("REC::Event", 1);
         recBad.setFloat("startTime", 0, -1000.0f);
         sentinelEvt.appendBank(recBad);
-        assertTrue(Double.isNaN(ALERTEngine.wedgeTimeOrigin(sentinelEvt, false)));
+        assertTrue(Double.isNaN(ALERTEngine.wedgeTimeOrigin(sentinelEvt, false, true)));
 
         // MC without REC::Event uses MC::Particle.vt
         DataEvent mcEvt = emptyEvent();
         DataBank mc = mcEvt.createBank("MC::Particle", 1);
         mc.setFloat("vt", 0, 0.25f);
         mcEvt.appendBank(mc);
-        assertEquals(0.25, ALERTEngine.wedgeTimeOrigin(mcEvt, true), 1e-6);
-        assertTrue(Double.isNaN(ALERTEngine.wedgeTimeOrigin(mcEvt, false)));
+        assertEquals(0.25, ALERTEngine.wedgeTimeOrigin(mcEvt, true, true), 1e-6);
+        assertTrue(Double.isNaN(ALERTEngine.wedgeTimeOrigin(mcEvt, false, true)));
 
         // Wedge row selection picks closest in time within twinT, ignores outside twinT
         DataBank hits = dataEvt.createBank("ATOF::hits", 3);

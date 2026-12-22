@@ -14,7 +14,7 @@ import java.util.Set;
 
 import static org.junit.Assert.*;
 
-public class PreClusterStageBTest {
+public class PreClusterMergingTest {
 
     // Tier-1 switch on for this class.
     @BeforeClass

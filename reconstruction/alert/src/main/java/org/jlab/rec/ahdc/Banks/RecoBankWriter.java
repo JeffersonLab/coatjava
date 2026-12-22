@@ -32,7 +32,7 @@ public class RecoBankWriter {
 			bank.setInt("wire", i, hitList.get(i).getWireId());
 			bank.setDouble("doca", i, hitList.get(i).getDoca());
 			bank.setDouble("residual", i, hitList.get(i).getResidual());
-			bank.setDouble("residual_LR", i, AlertTier1.on() ? hitList.get(i).getDafWeight() : hitList.get(i).getResidual_LR());
+			bank.setDouble("residual_LR", i, hitList.get(i).getResidual_LR());
 			bank.setDouble("time", i, hitList.get(i).getTime());
 			bank.setInt("adc", i, (int) hitList.get(i).getADC());
 			bank.setDouble("timeOverThreshold", i, hitList.get(i).getToT());
@@ -155,16 +155,46 @@ public class RecoBankWriter {
 		return bank;
 	}
 
+	private static List<Track> validKfTracks(List<Track> tracks) {
+		List<Track> valid = new ArrayList<>(tracks.size());
+		for (Track track : tracks) if (isValidKfTrack(track)) valid.add(track);
+		return valid;
+	}
+
+	/**
+	 * The banks AHDC::kffit and AHDC::kfhits of the tier-1 fit, none without a valid track. They are separate banks because
+	 * EngineProcessor writes a bank that the input dictionary knows with the columns of the input file.
+	 */
+	public DataBank[] fillKFFitBanks(DataEvent event, List<Track> tracks) {
+		List<Track> valid = validKfTracks(tracks);
+		if (valid.isEmpty()) return new DataBank[0];
+		DataBank fit = event.createBank("AHDC::kffit", valid.size());
+		int nHits = 0;
+		for (int i = 0; i < valid.size(); i++) {
+			Track track = valid.get(i);
+			fit.setInt("trackid", i, track.get_trackId());
+			fit.setFloat("chi2", i, (float) track.get_fit_chi2());
+			fit.setInt("ndf", i, track.get_fit_ndf());
+			nHits += track.getHits().size();
+		}
+		if (nHits == 0) return new DataBank[] {fit};
+		DataBank hits = event.createBank("AHDC::kfhits", nHits);
+		int row = 0;
+		for (Track track : valid) {
+			for (Hit hit : track.getHits()) {
+				hits.setShort("id", row, (short) hit.getId());
+				hits.setInt("trackid", row, track.get_trackId());
+				hits.setFloat("weight", row++, (float) hit.getDafWeight());
+			}
+		}
+		return new DataBank[] {fit, hits};
+	}
+
 	/// Here the relavant informations of the tracks are filled in the Kalman Filter
 	public DataBank fillAHDCKFTrackBank(DataEvent event, ArrayList<Track> tracks) {
 		if (tracks == null || tracks.isEmpty()) return null;
 
-		List<Track> validKfTracks = new ArrayList<>(tracks.size());
-		for (Track track : tracks) {
-			if (isValidKfTrack(track)) {
-				validKfTracks.add(track);
-			}
-		}
+		List<Track> validKfTracks = validKfTracks(tracks);
 		if (validKfTracks.isEmpty()) return null;
 
 		DataBank bank = event.createBank("AHDC::kftrack", validKfTracks.size());

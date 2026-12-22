@@ -12,9 +12,8 @@ public final class GFitTrack {
 	public final int[] hism, hcls, hrow;
 	/** seed of the track: phi [rad], p [GeV], theta [rad], z [mm]. */
 	public final double seedPhi, seedP, seedTheta, seedZ;
-	/** optional per-hit waveform type and baseline-subtracted pedestal delta (null when unavailable), read by the outlier pruning and the quality gate. */
+	/** optional per-hit waveform type (null when unavailable), read by the outlier pruning. */
 	public int[] hwft;
-	public double[] hdped;
 
 	public GFitTrack(int trackid, int[] hg, double[] hm, double[] hsig, double[] hh, int[] hism, int[] hcls, int[] hrow,
 			double seedPhi, double seedP, double seedTheta, double seedZ) {

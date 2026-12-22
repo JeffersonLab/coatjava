@@ -128,6 +128,55 @@ public class RecoBankWriterTest {
         }
     }
 
+    /** AHDC::kffit and AHDC::kfhits have the rows of AHDC::kftrack and their hits; AHDC::kftrack.chi2 keeps its own value. */
+    @Test
+    public void fitBanksFollowTheTrackBank() {
+        Hit h = new Hit(12, 1, 1, 1, 1.0, 100.0, 50.0);
+        h.setDafWeights(0.5, 0.25);
+        ArrayList<Hit> hits = new ArrayList<>();
+        hits.add(h);
+        Track t = new Track(new TrackCandidate(hits));
+        t.set_trackId(4);
+        t.setPositionAndMomentumVec(new double[]{0.5, -0.3, 12.0, 120.0, 90.0, 60.0});
+        t.set_chi2(1.5);
+        t.set_fit_chi2(7.5);
+        t.set_fit_ndf(5);
+        ArrayList<Track> l = new ArrayList<>();
+        l.add(failedKfTrack(3));
+        l.add(t);
+        ArrayList<Hit> two = new ArrayList<>();
+        two.add(new Hit(20, 1, 1, 2, 1.0, 100.0, 50.0));
+        two.add(new Hit(21, 1, 1, 3, 1.0, 100.0, 50.0));
+        Track u = new Track(new TrackCandidate(two));
+        u.set_trackId(6);
+        u.setPositionAndMomentumVec(new double[]{0.5, -0.3, 12.0, 90.0, 120.0, 60.0});
+        u.set_fit_chi2(2.5);
+        l.add(u);
+        DataEvent ev = emptyEvent();
+        DataBank kf = new RecoBankWriter().fillAHDCKFTrackBank(ev, l);
+        DataBank[] b = new RecoBankWriter().fillKFFitBanks(ev, l);
+        assertEquals(2, b.length);
+        assertEquals(kf.rows(), b[0].rows());
+        assertEquals(1.5f, kf.getFloat("chi2", 0), 0);
+        assertEquals(4, b[0].getInt("trackid", 0));
+        assertEquals(7.5f, b[0].getFloat("chi2", 0), 0);
+        assertEquals(5, b[0].getInt("ndf", 0));
+        for (int i = 0; i < 2; i++) assertEquals(kf.getInt("trackid", i), b[0].getInt("trackid", i));
+        assertEquals(2.5f, b[0].getFloat("chi2", 1), 0);
+        assertEquals(3, b[1].rows());
+        for (int i = 1; i < 3; i++) {
+            assertEquals(19 + i, b[1].getShort("id", i));
+            assertEquals(6, b[1].getInt("trackid", i));
+            assertEquals(1f, b[1].getFloat("weight", i), 0);
+        }
+        assertEquals(12, b[1].getShort("id", 0));
+        assertEquals(4, b[1].getInt("trackid", 0));
+        assertEquals(0.75f, b[1].getFloat("weight", 0), 0);
+        l.remove(t);
+        l.remove(u);
+        assertEquals(0, new RecoBankWriter().fillKFFitBanks(ev, l).length);
+    }
+
     @Test
     public void kfTrackBankHasNoUnwrittenRow() {
         ArrayList<Track> l = new ArrayList<>();

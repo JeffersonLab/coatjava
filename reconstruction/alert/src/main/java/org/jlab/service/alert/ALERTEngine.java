@@ -6,8 +6,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Iterator;
 
 import java.util.HashMap;
@@ -16,6 +14,7 @@ import java.util.function.Function;
 
 import org.jlab.clas.reco.ReconstructionEngine;
 import org.jlab.clas.swimtools.Swim;
+import org.jlab.service.atof.ATOFEngine;
 import org.jlab.rec.alert.AlertTier1;
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.utils.groups.IndexedTable;
@@ -64,6 +63,7 @@ import org.apache.commons.math3.linear.RealMatrix;
 import org.jlab.clas.pdg.PDGDatabase;
 import org.jlab.clas.pdg.PDGParticle;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 
@@ -93,25 +93,27 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  *                        # (AI_MLP | CV_Distance | CV_Hough | AI_GNN)
  *       gfit: "false"          # event-level global track fit, writes AHDC::gtrack
  *       gfitRecovery: "true"   # hit recovery after the fit (only with gfit)
- *       # gfitMinHits: 5       # optional: fit only tracks with at least this many fit hits (only with gfit); absent = all tracks
- *       # gfitWallUm: 55       # optional: target wall [um] of the fit, a number in [0, 1000); absent = the default wall
- *       useBeamOffsetTable: "false"   # add the ALERT beam offset of CCDB to the beam position (only with hcTier1, gfit or secondPass)
+ *       # gfitMinHits: "5"     # optional: fit only tracks with at least this many fit hits (only with gfit); absent = all tracks
+ *       # gfitWallUm: "55"     # optional: target wall [um] of the fit, a number in [0, 1000); absent = the default wall
+ *       useBeamOffsetTable: "false"   # add the ALERT beam offset of CCDB to the beam position in data (only with hcTier1, gfit or secondPass)
  *       secondPass: "false"    # second AHDC track-finding pass (only with Mode AI_GNN), writes AHDC::trackq
  * }</pre>
  *
  * The switches {@code gfit}, {@code gfitRecovery}, {@code useBeamOffsetTable} and {@code secondPass} accept only "true" or "false", {@code gfitMinHits} a non-negative integer and
- * {@code gfitWallUm} a number in [0, 1000); any other value makes {@link #init()} fail. With {@code gfit} off the engine
+ * {@code gfitWallUm} a number in [0, 1000); any other value
+ * stops the engine. Quote every value: a number without quotes aborts the reading of the YAML configuration. With {@code gfit} off the engine
  * output is unchanged and nothing of the fit is loaded. With it on, the fit runs after the second Kalman-filter pass and needs
  * the CCDB table /geometry/beam/position (plus /calibration/alert/ahdc/time_offsets and
  * time_to_distance_wire with recovery), which are required through {@code requireConstants}. The optional tables
  * /calibration/alert/atof/gfit_position and gfit_bar_z are read once per run through the failure-tolerant
- * {@link AHDCEngine#loadOptionalStatusTable} loader, with one INFO line each; without gfit_position the fit has no ATOF term,
+ * {@link AHDCEngine#loadOptionalStatusTable} loader, with one log line each; a table that cannot be read stops the engine. Without gfit_position the fit has no
+ * ATOF term, which is a WARNING and flag 8192 in AHDC::gtrack because the momentum is then worse than that of the Kalman filter,
  * without gfit_bar_z the bar recalibration is neutral (offset 0, scale 1), and the fit still runs. A track with fewer than {@code gfitMinHits} fit hits is not fitted:
  * its AHDC::gtrack row has status 5, flag 4096 and the Kalman-filter state. With the master key on, the fit uses the
  * high-rate configuration, or the low-rate one while the running mean of ATOF wedges per event is below 14; the mean counts the
  * events with tracks of the run processed so far, so the choice depends on the processing order. With the
- * key off it is the stock fit. Use {@code gfit} together with {@code hcTier1}: with the master key off the fit subtracts the event
- * start time from the ATOF::hits times, from which the ATOF engine has already subtracted it, and {@link #init()} logs a WARNING.
+ * key off it is the stock fit. The fit is for protons only, with the energy loss of a hydrogen gas target. With {@code useStatusTable: "true"}
+ * in the global section, the recovery also leaves out the AHDC channels that the status table masks.
  *
  * The master key {@code hcTier1: "true"} (global section of the YAML, see {@link AlertTier1}; off by default) turns on the
  * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
@@ -121,8 +123,7 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  * With {@code useBeamOffsetTable: "true"} the optional CCDB table /geometry/alert/ahdc/beam_offset (cm, x_offset and y_offset at
  * index 0, 0, 0) is added to /geometry/beam/position, which gives the beam line in the AHDC frame, wherever this engine uses the
  * beam position: in the Kalman filter with {@code hcTier1}, in the global fit with {@code gfit} and in the second pass with
- * {@code secondPass}. No other detector reads the
- * table. Without it the offset is zero and a WARNING is logged at the run change. With the key off the table is not read.
+ * {@code secondPass}. The helix fit that fills AHDC::track does not use it. The offset is not added in simulation, which has the AHDC at its nominal position. No other detector reads the table. Without it the offset is zero and a WARNING is logged at the run change. With the key off the table is not read.
  *
  * With {@code secondPass: "true"} and {@code Mode: "AI_GNN"} a second track finder (a helix search through the beam line)
  * runs after the GNN on the AHDC hits no GNN track uses; the Hough fallback of {@code hcTier1} then runs only if the event
@@ -152,11 +153,10 @@ public class ALERTEngine extends ReconstructionEngine {
     private AlertTOFDetector ATOF; // ALERT ATOF detector
     private AlertDCDetector AHDC; // ALERT AHDC detector
 
-    /**
-     *  Current run number being processed.
-     *  TODO: why atomic here and nowhere else? 
-     */
-    private final AtomicInteger run = new AtomicInteger(0);
+    /** constants of the run being processed, replaced as a whole; see {@link #runConstants}. */
+    private volatile RunConstants runConstants;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
 
     private double b; //Magnetic field
 
@@ -166,12 +166,7 @@ public class ALERTEngine extends ReconstructionEngine {
 
     // AHDC track-finding strategy (driven by ALERT.Mode YAML key)
     private TrackFinder trackFinder;
-    /** beam {x, y} [mm] per run for the second pass, keyed by run so no thread uses another run's beam. */
-    private final Map<Integer, double[]> secondPassBeam = new ConcurrentHashMap<>();
     private final org.jlab.rec.ahdc.Banks.RecoBankWriter ahdcWriter = new org.jlab.rec.ahdc.Banks.RecoBankWriter();
-
-    // AHDC calibration table (refreshed on run change)
-    private IndexedTable ahdcAdcGainsTable;
 
     /** CCDB table of the beam position (cm, column x_offset and y_offset). */
     private static final String BEAM_TABLE = "/geometry/beam/position";
@@ -190,8 +185,52 @@ public class ALERTEngine extends ReconstructionEngine {
     private static final double ATOF_WEDGE_DR_MM = 20;
     private static final double ATOF_WEDGE_DPHI_DEG = 6;
     private static final double ATOF_WEDGE_DZ_MM = 27.7;
-    /** beam position {x, y} [mm] of the run in the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table; replaced as a whole. */
-    private volatile double[] beam = {0.0, 0.0};
+
+    /** Constants of one run; immutable, so an event uses the ones of its own run also when the run changes in another thread. */
+    private static final class RunConstants {
+        final int run;
+        final boolean simulation;
+        final IndexedTable ahdcGains;
+        /** beam position {x, y} [mm] of the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table. */
+        final double[] beam;
+        /** beam position {x, y} [mm] of the second pass, (0, 0) unless secondPass reads the CCDB table. */
+        final double[] secondPassBeam;
+        /** AHDC channel status for the hit recovery of the global fit, null without masking. */
+        final IndexedTable ahdcStatus;
+
+        RunConstants(int run, boolean simulation, IndexedTable ahdcGains, double[] beam, double[] secondPassBeam, IndexedTable ahdcStatus) {
+            this.run = run;
+            this.simulation = simulation;
+            this.ahdcGains = ahdcGains;
+            this.beam = beam;
+            this.secondPassBeam = secondPassBeam;
+            this.ahdcStatus = ahdcStatus;
+        }
+    }
+
+    /** Constants of the run; at a run change one thread reads them and the others wait. */
+    private RunConstants runConstants(int newRun, boolean simulation) {
+        RunConstants c = runConstants;
+        if (c != null && c.run == newRun && c.simulation == simulation) return c;
+        synchronized (this) {
+            c = runConstants;
+            if (c != null && c.run == newRun && c.simulation == simulation) return c;
+            IndexedTable gains = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
+            double[] beam = {0.0, 0.0};
+            if (AlertTier1.on() || secondPassOn) {
+                try {
+                    beam = new CcdbConstants(this::gfitTable).beamXY(newRun, simulation);
+                } catch (RuntimeException e) {
+                    LOGGER.warning("beam table missing for run " + newRun + ", beam of the AHDC tracking at the origin: " + e);
+                }
+            }
+            IndexedTable status = gfitOn && gfitRecovery && AHDCEngine.useStatusTable(this)
+                    ? AHDCEngine.statusTable(this, "AHDC (global fit)", "/calibration/alert/ahdc/status", 3, true, newRun) : null;
+            c = new RunConstants(newRun, simulation, gains, AlertTier1.on() ? beam : new double[] {0.0, 0.0}, beam, status);
+            runConstants = c;
+            return c;
+        }
+    }
 
     // Global track fit switches (ALERT.gfit* YAML keys)
     private boolean gfitOn = false;
@@ -229,12 +268,20 @@ public class ALERTEngine extends ReconstructionEngine {
                 gfitNewTablesRun = run;
             }
             if (!gfitNewTables.containsKey(name)) {
-                IndexedTable t = AHDCEngine.loadOptionalStatusTable(name, GFitConstants.DEPTH, run,
-                        AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"));
+                IndexedTable t;
+                try {
+                    t = AHDCEngine.loadOptionalStatusTable(name, GFitConstants.DEPTH, run,
+                            AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"));
+                } catch (IllegalStateException e) {
+                    LOGGER.log(Level.SEVERE, "ALERT global fit table " + name + ", run " + run + " could not be read, engine stopped", e);
+                    setFatal();
+                    throw e;
+                }
+                boolean noTerm = name.equals(CcdbConstants.ATOF_POSITION) && (t == null || !t.hasEntry(0, 0, 0));
                 if (name.equals(CcdbConstants.BEAM_OFFSET)) logBeamOffset(run, t);
-                else LOGGER.info("ALERT global fit table " + name + ", run " + run + ": " + (t != null
-                        ? "found with " + t.getRowCount() + " rows"
-                        : name.equals(CcdbConstants.ATOF_POSITION) ? "not available, no ATOF term in the fit"
+                else LOGGER.log(noTerm ? Level.WARNING : Level.INFO, "ALERT global fit table " + name + ", run " + run + ": " + (t != null
+                        ? "found with " + t.getRowCount() + " rows" + (noTerm ? " but without row (0, 0, 0), no ATOF term in the fit" : "")
+                        : noTerm ? "not available, no ATOF term in the fit"
                         : "not available, neutral bar z recalibration (offset 0, scale 1)"));
                 gfitNewTables.put(name, t);
             }
@@ -243,7 +290,7 @@ public class ALERTEngine extends ReconstructionEngine {
     }
 
     private static void logBeamOffset(int run, IndexedTable t) {
-        if (t == null) LOGGER.warning("ALERT beam offset table " + CcdbConstants.BEAM_OFFSET + ", run " + run
+        if (t == null || !t.hasEntry(0, 0, 0)) LOGGER.warning("ALERT beam offset table " + CcdbConstants.BEAM_OFFSET + ", run " + run
                 + ": not available, no offset added to " + BEAM_TABLE + " (useBeamOffsetTable is true)");
         else LOGGER.info("ALERT beam offset table " + CcdbConstants.BEAM_OFFSET + ", run " + run + ": (" + t.getDoubleValue("x_offset", 0, 0, 0)
                 + ", " + t.getDoubleValue("y_offset", 0, 0, 0) + ") cm added to " + BEAM_TABLE + " in ALERT");
@@ -327,16 +374,6 @@ public class ALERTEngine extends ReconstructionEngine {
         return (runBank.getFloat("torus", 0) > 0) ? -67 : -36;
     }
 
-    /** beam {x, y} [mm] of the run for the second pass, (0, 0) when the tables are missing. */
-    private double[] readSecondPassBeam(int run) {
-        try {
-            return new CcdbConstants(this::gfitTable).beamXY(run);
-        } catch (RuntimeException e) {
-            LOGGER.warning("beam tables missing for run " + run + ", AHDC second pass beam at the origin: " + e);
-            return new double[] {0.0, 0.0};
-        }
-    }
-
     public void setB(double B) {
         this.b = B;
     }
@@ -358,7 +395,6 @@ public class ALERTEngine extends ReconstructionEngine {
         cp.loadTable("/geometry/alert/ahdc/wire_alignment");
         ATOF = (new AlertTOFFactory()).createDetectorCLAS(cp);
         AHDC = (new AlertDCFactory()).createDetectorCLAS(cp);
-        gfitTable(run, CcdbConstants.BEAM_OFFSET); // read here, before any event of the run: the other threads wait for this method
     }
 
     /** 
@@ -368,9 +404,12 @@ public class ALERTEngine extends ReconstructionEngine {
      */
     @Override
     public boolean init() {
-        AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
 
-        if (!readGfitConfig()) return false;
+        if (!readGfitConfig()) {
+            setFatal(); // the framework ignores the return value of init()
+            return false;
+        }
 
         rbc = new RecoBankWriter();
 
@@ -380,9 +419,7 @@ public class ALERTEngine extends ReconstructionEngine {
         Map<String, Integer> tableMap = new HashMap<>();
         tableMap.put("/calibration/alert/ahdc/gains", 3);
         if (gfitOn) {
-            boolean tier1 = AlertTier1.on();
-            if (!tier1) LOGGER.warning("ALERT gfit is on without hcTier1: the event start time is subtracted twice from the ATOF times of the fit");
-            gfit = new GFitEngineAdapter(gfitRecovery, tier1, tier1 ? GFitConfig.Regime.AUTO : GFitConfig.Regime.HIGH, gfitMinHits, gfitWallUm);
+            gfit = new GFitEngineAdapter(gfitRecovery, AlertTier1.on() ? GFitConfig.Regime.AUTO : GFitConfig.Regime.HIGH, gfitMinHits, gfitWallUm);
             tableMap.putAll(gfit.officialTables());
         }
         TrackFindingMode mode = TrackFindingMode.AI_GNN;
@@ -416,7 +453,7 @@ public class ALERTEngine extends ReconstructionEngine {
         this.registerOutputBank(
                 "AHDC::preclusters", "AHDC::clusters", "AHDC::track",
                 "AHDC::interclusters", "AHDC::docaclusters", "AHDC::ai:prediction",
-                "AHDC::mc", "AHDC::kftrack",
+                "AHDC::mc", "AHDC::kftrack", "AHDC::kffit", "AHDC::kfhits",
                 "ALERT::projections", "ALERT::ai:projections", 
                 "ALERT::ai:prepid", "ALERT::ai:pid");
         if (trackFinder instanceof Pass2TrackFinder) this.registerOutputBank("AHDC::trackq");
@@ -436,6 +473,8 @@ public class ALERTEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
+
         if (!event.hasBank("AHDC::adc"))
             return false;
 
@@ -450,20 +489,6 @@ public class ALERTEngine extends ReconstructionEngine {
             return true;
         }
 
-        if (run.get() == 0 || (run.get() != 0 && run.get() != newRun)) {
-            run.set(newRun);
-            ahdcAdcGainsTable = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
-            if (AlertTier1.on()) {
-                try {
-                    beam = new CcdbConstants(this::gfitTable).beamXY(newRun);
-                } catch (RuntimeException e) {
-                    LOGGER.warning("beam table missing for run " + newRun + ", AHDC KF beamline point at the origin: " + e);
-                    beam = new double[] {0.0, 0.0};
-                }
-            }
-        }
-        final double beamX = beam[0];
-        final double beamY = beam[1];
 
         // ===========================================================================
         // AHDC track-finding pipeline (preclustering, track finder, DOCA, helix fit)
@@ -472,6 +497,10 @@ public class ALERTEngine extends ReconstructionEngine {
         // then rewrites AHDC::hits and writes the cluster/track/intercluster banks.
         // ===========================================================================
         boolean simulation = event.hasBank("MC::Particle");
+        final RunConstants constants = runConstants(newRun, simulation);
+        if (getFatal()) return false; // a table of the run could not be read
+        final double beamX = constants.beam[0];
+        final double beamY = constants.beam[1];
 
         if (event.hasBank("AHDC::hits")) {
 
@@ -503,7 +532,7 @@ public class ALERTEngine extends ReconstructionEngine {
             List<AtofHitStub> atofHitsForGNN = extractAtofHits(event);
             TrackFinderResult trackResult;
             if (trackFinder instanceof Pass2TrackFinder secondPass) {
-                double[] xy = secondPassBeam.computeIfAbsent(newRun, this::readSecondPassBeam);
+                double[] xy = constants.secondPassBeam;
                 EventContext ctx = EventContext.fromEvent(event, vzShift(runBank), xy[0], xy[1]);
                 trackResult = secondPass.findTracks(AHDC_Hits, atofHitsForGNN, ctx);
             } else {
@@ -829,7 +858,7 @@ public class ALERTEngine extends ReconstructionEngine {
                     double time = hitBank.getDouble("time", hit_row);
                     double tot = hitBank.getDouble("timeOverThreshold", hit_row);
                     // use raw adc in the Kalman Filter
-                    double gainCorr = ahdcAdcGainsTable.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
+                    double gainCorr = constants.ahdcGains.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
                     Hit hit = new Hit(id, superlayer, layer, wire, doca, adc/gainCorr, time);
                     hit.setWirePosition(AHDC);
                     hit.setTrackId(trackid);
@@ -931,7 +960,8 @@ public class ALERTEngine extends ReconstructionEngine {
         KF.set_atof_alignement(atof_alignement);
         KF.set_vz_constraint(vz_constraint);
         KF.set_beam(beamX, beamY);
-        KF.set_vertex_flag(IsVertexDefined);
+        // Tier-1: a Forward Tagger electron has no usable vz, so it does not restrict the z range of the seed
+        KF.set_vertex_flag(IsVertexDefined && (!AlertTier1.on() || vz_error2[2] < 1e6));
 
         /// Do a first propagation
         KF.propagation(AHDC_tracks, magfield, IsMC);
@@ -992,7 +1022,7 @@ public class ALERTEngine extends ReconstructionEngine {
         // the rows of the predicted wedges the hit with the smallest |t - tpred| is taken if it is inside +-WEDGE_TIME_WINDOW. Without a
         // valid start time there is no ATOF hit.
         if (AlertTier1.on() && bank_ATOFHits != null) {
-            double t0 = wedgeTimeOrigin(event, IsMC);
+            double t0 = wedgeTimeOrigin(event, IsMC, ATOFEngine.isStartTimeSubtracted());
             for (Track track : AHDC_tracks) {
                 track.setATOFHits(new ArrayList<>());
                 org.jlab.rec.ahdc.KalmanFilter.Stepper s2 = track.get_ATOF_S2_stepper();
@@ -1059,9 +1089,10 @@ public class ALERTEngine extends ReconstructionEngine {
         if (recoKFTracksBank != null) {
             event.appendBank(recoKFTracksBank);
         }
+        if (AlertTier1.on()) event.appendBanks(ahdc_writer.fillKFFitBanks(event, AHDC_tracks));
         if (gfit != null) {
             // Global track fit of every track on its hits after the second pass, alongside the KF: AHDC::gtrack
-            gfit.process(event, newRun, AHDC, this::gfitTable, AHDC_tracks, recoKFTracksBank, trackBank, vz_shift, IsMC);
+            gfit.process(event, newRun, AHDC, this::gfitTable, AHDC_tracks, recoKFTracksBank, trackBank, vz_shift, IsMC, constants.ahdcStatus);
         }
         /// Update the AHDC::hits bank : fill the residuals
         event.removeBank("AHDC::hits");
@@ -1153,15 +1184,15 @@ public class ALERTEngine extends ReconstructionEngine {
     }
 
     /**
-     * Effective time zero [ns] of the predicted flight time of the wedge selection. ATOF::hits.time already has REC::Event.startTime
-     * subtracted (UseStartTime=true), so the time origin is 0; NaN when
+     * Time zero [ns] of the predicted flight time of the wedge selection, in the time scale of ATOF::hits: 0 when the ATOF engine
+     * has subtracted REC::Event.startTime from the hit times ({@code startSubtracted}), else the start time itself; NaN when
      * REC::Event holds no valid start time. Without REC::Event, simulation takes the vertex time of the first MC particle.
      */
-    public static double wedgeTimeOrigin(DataEvent event, boolean isMc) {
+    public static double wedgeTimeOrigin(DataEvent event, boolean isMc, boolean startSubtracted) {
         if (event.hasBank("REC::Event") && event.getBank("REC::Event").rows() > 0) {
             double st = event.getBank("REC::Event").getFloat("startTime", 0);
             if (!Double.isFinite(st) || st <= 0.0) return Double.NaN;
-            return 0.0;
+            return startSubtracted ? 0.0 : st;
         }
         if (isMc && event.hasBank("MC::Particle") && event.getBank("MC::Particle").rows() > 0) {
             double vt = event.getBank("MC::Particle").getFloat("vt", 0);

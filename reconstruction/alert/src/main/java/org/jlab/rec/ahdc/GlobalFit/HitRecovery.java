@@ -72,7 +72,7 @@ public final class HitRecovery {
 		this.cost = cost;
 		this.geo = geo;
 		this.cfg = cfg;
-		bzHelix = cfg.bzHelix(); beamX = cfg.beamX(); beamY = cfg.beamY(); errScale = cfg.errScale();
+		bzHelix = cfg.bz(); beamX = cfg.beamX(); beamY = cfg.beamY(); errScale = cfg.errScale();
 		tLo = cfg.recTLo(); tHi = cfg.recTHi(); totMin = cfg.recTotMin(); adcMin = cfg.recAdcMin(); wfMax = cfg.recWfMax(); kRes = cfg.recKRes();
 		q = cfg.recQ(); rounds = cfg.recRounds(); poolW = cfg.recPoolW(); dropWorst = cfg.recDropWorst();
 	}
@@ -161,11 +161,6 @@ public final class HitRecovery {
 			int[] hw = cur.hwft != null ? Arrays.copyOf(cur.hwft, nt) : new int[nt];
 			for (int i = 0; i < n; i++) hw[nb + i] = ev.pWf != null ? ev.pWf[s.cIdx[cand[i]]] : 0;
 			out.hwft = hw;
-		}
-		if (cur.hdped != null) {
-			double[] hd = Arrays.copyOf(cur.hdped, nt);
-			for (int i = 0; i < n; i++) hd[nb + i] = Double.NaN;
-			out.hdped = hd;
 		}
 		return out;
 	}

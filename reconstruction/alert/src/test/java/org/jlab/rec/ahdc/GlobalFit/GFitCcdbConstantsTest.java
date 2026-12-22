@@ -59,7 +59,7 @@ public class GFitCcdbConstantsTest {
 	public void beamPositionInMillimetres() {
 		Map<String, IndexedTable> m = tables();
 		CcdbConstants c = new CcdbConstants((run, name) -> m.get(name));
-		assertArrayEquals(new double[] {0.5, -0.2}, c.beamXY(1), 1e-12);
+		assertArrayEquals(new double[] {0.5, -0.2}, c.beamXY(1, false), 1e-12);
 	}
 
 	/** the ALERT offset is in cm and is added to the beam position, component by component, with its own sign. */
@@ -68,14 +68,15 @@ public class GFitCcdbConstantsTest {
 		Map<String, IndexedTable> m = tables();
 		m.put(CcdbConstants.BEAM_OFFSET, xy(-0.15, 0.03));
 		CcdbConstants c = new CcdbConstants((run, name) -> m.get(name));
-		assertArrayEquals(new double[] {-1.0, 0.1}, c.beamXY(1), 1e-12);
+		assertArrayEquals(new double[] {-1.0, 0.1}, c.beamXY(1, false), 1e-12);
+		assertArrayEquals("no offset in simulation", new double[] {0.5, -0.2}, c.beamXY(1, true), 1e-12);
 	}
 
 	/** the offset is no substitute for the beam position, which stays required. */
 	@Test
 	public void beamOffsetAloneIsNotEnough() {
 		Map<String, IndexedTable> m = new HashMap<>(Map.of(CcdbConstants.BEAM_OFFSET, xy(-0.15, 0.03)));
-		assertThrows(CcdbConstants.MissingTableException.class, () -> new CcdbConstants((run, name) -> m.get(name)).beamXY(1));
+		assertThrows(CcdbConstants.MissingTableException.class, () -> new CcdbConstants((run, name) -> m.get(name)).beamXY(1, false));
 	}
 
 	@Test
@@ -103,7 +104,7 @@ public class GFitCcdbConstantsTest {
 		m.remove(gone);
 		CcdbConstants c = new CcdbConstants((run, name) -> m.get(name));
 		try {
-			c.beamXY(1);
+			c.beamXY(1, false);
 			fail("no exception for missing " + gone);
 		} catch (CcdbConstants.MissingTableException e) {
 			assertEquals(List.of(gone), e.tables());
@@ -159,6 +160,12 @@ public class GFitCcdbConstantsTest {
 		assertArrayEquals(p.par(), a.par(), 0.0);
 		assertArrayEquals(p.recalOffset(), a.recalOffset(), 0.0);
 		assertArrayEquals(p.recalScale(), a.recalScale(), 0.0);
+		// a present table without the row (0, 0, 0) reads as zeros, which are no parameters either
+		absent.put(CcdbConstants.ATOF_POSITION, new IndexedTable(3, "eta_w/D:eta_b/D"));
+		CcdbConstants noRow = new CcdbConstants((run, name) -> absent.get(name));
+		assertArrayEquals(p.par(), noRow.atofPosition(1).par(), 0.0);
+		assertEquals(false, noRow.hasAtofPosition(1));
+		assertEquals(true, new CcdbConstants((run, name) -> present.get(name)).hasAtofPosition(1));
 		assertEquals(0.0, a.par()[AtofTerm.P_ETAW], 0.0);
 		assertEquals(0.0, a.par()[AtofTerm.P_ETAB], 0.0);
 	}

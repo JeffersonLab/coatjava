@@ -77,6 +77,21 @@ public class GFitFitTest {
 		assertEquals(0, out.flags & GFitResult.FLAG_QUALITY_FAIL);
 	}
 
+	/** the other polarity of the solenoid: with the field sign of the run in the helix model the fit finds the same proton. */
+	@Test
+	public void fitterRecoversTruthWithTheOtherPolarity() {
+		GFitConfig cfg = CFG.withBz(-CFG.bz());
+		CellGeometry geo = GFitToy.geometry();
+		Propagator prop = GFitToy.propagator(cfg);
+		double[] truth = GFitToy.truth();
+		GFitTrack t = GFitToy.track(prop, geo, truth, 0.0, null, truth[1] + 0.03, 0.46, truth[4] + 0.05, truth[3]);
+		GFitResult out = new GFitResult(64);
+		new GlobalTrackFitter(new TrackCost(prop, geo, cfg), prop, geo, cfg)
+			.fit(t, GFitToy.emptyEvent(), GFitToy.silentAtofTable(), false, new GFitWorkspace(64), out);
+		assertEquals(0, out.status);
+		assertNearTruth("fit", out.u, truth);
+	}
+
 	@Test
 	public void tooFewHitsGiveStatus2() {
 		CellGeometry geo = GFitToy.geometry();

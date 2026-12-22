@@ -9,7 +9,7 @@ public final class GFitEvent {
 	public double ze;
 	/** start time [ns]. */
 	public double startTime;
-	/** true when {@link #tBank}/{@link #tFinal} already have REC::Event.startTime subtracted (ATOFEngine UseStartTime=true); preserves {@link #startTime} for RecoveryPool. */
+	/** true when {@link #tBank}/{@link #tFinal} already have REC::Event.startTime subtracted (ATOF engine key UseStartTime); {@link #startTime} is kept for the recovery pool. */
 	public boolean atofTimeHasStartSub;
 
 	/** ATOF rows: position, bar flag, sector, layer, component, bank time, final time. */

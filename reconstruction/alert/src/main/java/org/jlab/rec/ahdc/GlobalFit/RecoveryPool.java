@@ -4,16 +4,16 @@ import java.util.Arrays;
 
 /**
  * Recovery pool from the raw AHDC::adc rows: the rows of the event in no track's hit list, turned into time
- * and distance as HitReader does (time = leading edge - t0 - start, distance 0 for a negative time), then cut by the
+ * and distance as HitReader does (its calibrated time, distance 0 for a negative time), then cut by the
  * recovery windows (GFitConfig rec*). The raw cuts of HitReader are not applied.
  */
 public final class RecoveryPool {
 
 	private RecoveryPool() {}
 
-	/** Wire time offset t0 [ns]; layerIdx is 0-7 in the order of CellGeometry.layoff, wire the index within that layer. */
+	/** Calibrated drift time [ns] of a leading edge; layerIdx is 0-7 in the order of CellGeometry.layoff, wire the index within that layer. */
 	public interface WireTime {
-		double t0(int layerIdx, int wire);
+		double time(int layerIdx, int wire, double leadingEdge);
 	}
 
 	/** Time-to-distance relation [mm] for a time &ge; 0; same layer and wire convention as {@link WireTime}. */
@@ -26,16 +26,16 @@ public final class RecoveryPool {
 	 * A row is kept when inTrack[row] is false, time in [recTLo, recTHi], ToT &ge; recTotMin, ADC &ge; recAdcMin and
 	 * waveform type &le; recWfMax. pEv is the row index, pG the global wire ev.eg[row], pLi the layer index, pSrc 1 (derived).
 	 *
-	 * @param inTrack per raw row: true when the row is in a track's hit list
+	 * @param inTrack per raw row: true when the row is in a track's hit list (or masked)
 	 * @return number of rows kept
 	 */
-	public static int fromRawRows(GFitEvent ev, GFitConfig cfg, boolean[] inTrack, WireTime t0, TimeToDistance t2d) {
+	public static int fromRawRows(GFitEvent ev, GFitConfig cfg, boolean[] inTrack, WireTime wt, TimeToDistance t2d) {
 		int n = ev.rLet.length, k = 0;
 		int[] ie = new int[n], ig = new int[n], il = new int[n], ia = new int[n], iw = new int[n];
 		double[] tm = new double[n], dc = new double[n], le = new double[n], to = new double[n], pe = new double[n];
 		for (int r = 0; r < n; r++) {
 			if (inTrack[r]) continue;
-			double t = ev.rLet[r] - t0.t0(ev.rLi[r], ev.rWire[r]) - ev.startTime;
+			double t = wt.time(ev.rLi[r], ev.rWire[r], ev.rLet[r]);
 			if (t < cfg.recTLo() || t > cfg.recTHi() || ev.rTot[r] < cfg.recTotMin() || ev.rAdc[r] < cfg.recAdcMin()
 					|| ev.rWf[r] > cfg.recWfMax()) continue;
 			ie[k] = r; ig[k] = ev.eg[r]; il[k] = ev.rLi[r]; ia[k] = ev.rAdc[r]; iw[k] = ev.rWf[r];
