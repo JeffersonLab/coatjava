@@ -43,9 +43,6 @@ public final class Propagator {
 	private final double mass = MASS, m2 = MASS * MASS, zp = ZP, qk = KAPPA * ZP;
 
 	/** proton propagator on the NIST PSTAR tables of {@link StoppingTables#proton()}. */
-	/** the field map. */
-	public FieldGrid field() { return fld; }
-
 	public Propagator(FieldGrid f, MaterialStack s, double beamX, double beamY) {
 		this(f, s, StoppingTables.proton(), beamX, beamY);
 	}
@@ -58,6 +55,9 @@ public final class Propagator {
 		this.beamX = beamX;
 		this.beamY = beamY;
 	}
+
+	/** the field map. */
+	public FieldGrid field() { return fld; }
 
 	/**
 	 * Propagation of state u = (d0, phi0, ln p, z0, theta, k0..k9) with kinks u[5..14] (kink j on plane j/2, component j%2;

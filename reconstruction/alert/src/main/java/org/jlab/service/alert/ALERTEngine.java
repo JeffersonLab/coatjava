@@ -469,6 +469,7 @@ public class ALERTEngine extends ReconstructionEngine {
         // ===========================================================================
         boolean simulation = event.hasBank("MC::Particle");
         final RunConstants constants = runConstants(newRun, simulation);
+        if (getFatal()) return false; // a table of the run could not be read
         final double beamX = constants.beam[0];
         final double beamY = constants.beam[1];
 

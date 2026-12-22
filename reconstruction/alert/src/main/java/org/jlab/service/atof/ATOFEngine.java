@@ -170,7 +170,7 @@ public class ATOFEngine extends ReconstructionEngine {
                 this.useStartTime = true;
             else if ("false".equals(this.getEngineConfigString(useStartTimeString)))
                 this.useStartTime = false;
-            else {LOGGER.severe("Invalid option parsed for ATOF UseStartTime"); return false;}
+            else {LOGGER.severe("Invalid option parsed for ATOF UseStartTime"); setFatal(); return false;}
         }
         startTimeSubtracted = this.useStartTime;
         return true;

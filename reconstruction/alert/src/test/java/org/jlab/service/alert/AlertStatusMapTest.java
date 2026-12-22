@@ -296,6 +296,19 @@ public class AlertStatusMapTest {
             assertEquals(List.of(Level.SEVERE), statusLevels(broken, engine));
             assertTrue(engine.getFatal());
             assertFalse(engine.processDataEventUser(emptyEvent()));
+            String old = System.getProperty("CLAS12DIR"), ccdb = System.getProperty("CCDB_DATABASE");
+            ALERTEngine alert = new ALERTEngine();
+            try {
+                System.setProperty("CLAS12DIR", dir.getPath());
+                System.setProperty("CCDB_DATABASE", broken.getName());
+                alert.gfitTable(11, "/calibration/alert/atof/gfit_position");
+                fail("an unreadable table of the global fit was taken for an absent one");
+            } catch (IllegalStateException e) {
+                assertTrue(alert.getFatal());
+            } finally {
+                if (old == null) System.clearProperty("CLAS12DIR"); else System.setProperty("CLAS12DIR", old);
+                if (ccdb == null) System.clearProperty("CCDB_DATABASE"); else System.setProperty("CCDB_DATABASE", ccdb);
+            }
         } finally {
             empty.delete();
             broken.delete();
