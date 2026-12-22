@@ -154,7 +154,7 @@ public class AHDCEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
-        if (getFatal()) return false; // recon-util does not check it
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
 
         ahdcExtractor.update(30, null, event, "AHDC::wf", "AHDC::adc");
 

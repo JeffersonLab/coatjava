@@ -100,7 +100,7 @@ public class ATOFStageCDTest {
         assertTrue(event.hasBank("ATOF::clusters"));
         assertFalse(event.hasBank("REC::Event"));
 
-        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\"}");
+        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\",\"hcTier1\":\"true\"}");
         assertTrue(engine.init());
         assertTrue(engine.processDataEventUser(event));
 
@@ -128,7 +128,7 @@ public class ATOFStageCDTest {
         event.appendBank(event.createBank("ATOF::hits", 1));
         event.appendBank(event.createBank("ATOF::clusters", 1));
 
-        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\"}");
+        ATOFEngine engine = configuredEngine("{\"UseStartTime\":\"true\",\"hcTier1\":\"true\"}");
         assertTrue(engine.init());
         assertTrue(engine.processDataEventUser(event));
 
