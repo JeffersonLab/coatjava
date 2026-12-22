@@ -23,7 +23,7 @@ public class GNNTrackFinder implements TrackFinder {
 
     /** Above this hit count the graph builder + GNN inference is too slow to
      *  be useful, so the event is skipped (no GNN tracks produced). */
-    private static final int MAX_HITS_FOR_GNN = 500;
+    static final int MAX_HITS_FOR_GNN = 500;
 
     /** Classical Hough finder, run only when the GNN returned no candidate with at least 3 clusters (Tier-1 key on),
      *  so its tracks cannot share a hit with a GNN track; a greedy filter keeps the fallback tracks hit-disjoint
@@ -68,6 +68,17 @@ public class GNNTrackFinder implements TrackFinder {
         this.predictor = new GNNPrediction();
     }
 
+    /** GNN candidates without the classical fallback (the caller checks the hit cap). */
+    ArrayList<TrackCandidate> gnnOnly(ArrayList<Hit> ahdcHits, List<AtofHitStub> atofHits) {
+        return predictor.prediction(ahdcHits, atofHits, model);
+    }
+
+    /** {@code tracks}, or the classical fallback's candidates when the fallback is on and none of them is a track. */
+    ArrayList<TrackCandidate> withFallback(ArrayList<TrackCandidate> tracks, ArrayList<Hit> ahdcHits, List<AtofHitStub> atofHits) {
+        if (fallback != null && !hasTrack(tracks)) return fallbackTracks(ahdcHits, atofHits);
+        return tracks;
+    }
+
     /** With an empty {@code atofHits} list the GNN still runs on AHDC-only graphs. */
     @Override
     public TrackFinderResult findTracks(ArrayList<Hit> ahdcHits, List<AtofHitStub> atofHits) {
@@ -78,10 +89,6 @@ public class GNNTrackFinder implements TrackFinder {
             return TrackFinderResult.ok(new ArrayList<>());
         }
 
-        ArrayList<TrackCandidate> tracks = predictor.prediction(ahdcHits, atofHits, model);
-        if (fallback != null && !hasTrack(tracks)) {
-            tracks = fallbackTracks(ahdcHits, atofHits);
-        }
-        return TrackFinderResult.ok(tracks);
+        return TrackFinderResult.ok(withFallback(gnnOnly(ahdcHits, atofHits), ahdcHits, atofHits));
     }
 }

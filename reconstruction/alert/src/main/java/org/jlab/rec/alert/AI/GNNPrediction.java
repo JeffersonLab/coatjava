@@ -86,7 +86,7 @@ public final class GNNPrediction {
      *  {@code Track.generateHitList()} and {@code DocaClusterRefiner}'s stereo
      *  pairing working for GNN-discovered tracks just like they do for MLP tracks.
      */
-    static ArrayList<AHDCCluster> buildSuperlayerClusters(List<Hit> hits) {
+    public static ArrayList<AHDCCluster> buildSuperlayerClusters(List<Hit> hits) {
         // Feed the track's hits through the same preclustering the MLP path uses.
         // findPreclusters mutates its input (it calls setUse(true) on consumed
         // hits), so pass a copy and ensure each hit starts unmarked.

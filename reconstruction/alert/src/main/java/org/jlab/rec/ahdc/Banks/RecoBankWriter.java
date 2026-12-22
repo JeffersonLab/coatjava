@@ -12,6 +12,7 @@ import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.ahdc.KalmanFilter.Stepper;
 import org.jlab.rec.ahdc.PreCluster.PreCluster;
 import org.jlab.rec.alert.Track.Track;
+import org.jlab.rec.alert.Track.TrackCandidate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -131,6 +132,26 @@ public class RecoBankWriter {
 			row++;
 		}
 
+		return bank;
+	}
+
+	/// AHDC::trackq (ALERT secondPass key): one row per AHDC::track row, same order, keyed by trackid
+	public DataBank fillAHDCTrackQBank(DataEvent event, ArrayList<Track> tracks) {
+		DataBank bank = event.createBank("AHDC::trackq", nNonNull(tracks));
+		int row = 0;
+		for (Track track : tracks) {
+			if (track == null) continue;
+			TrackCandidate c = track.getCandidate();
+			int source = c != null ? c.getSource() : 0;
+			java.util.Set<Integer> lay = new java.util.HashSet<>();
+			if (c != null) for (Hit h : c.getHits()) lay.add(10 * h.getSuperLayerId() + h.getLayerId());
+			bank.setInt("trackid", row, (int) track.get_trackId());
+			bank.setByte("source", row, (byte) source);
+			bank.setShort("nhits", row, (short) track.get_n_hits());
+			bank.setByte("nlayers", row, (byte) lay.size());
+			bank.setFloat("chi2ndf", row, (float) (c != null ? c.getChi2ndf() : -1));
+			row++;
+		}
 		return bank;
 	}
 

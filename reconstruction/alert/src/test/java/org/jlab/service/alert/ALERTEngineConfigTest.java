@@ -67,6 +67,18 @@ public class ALERTEngineConfigTest {
     }
 
     @Test
+    public void secondPassIsOptIn() {
+        boolean[] ok = new boolean[1];
+        assertFalse(configured(new HashMap<>(), ok).isSecondPassOn());
+        assertTrue(ok[0]);
+        assertFalse(configured(Map.of("secondPass", "false"), ok).isSecondPassOn());
+        assertTrue(configured(Map.of("secondPass", "true"), ok).isSecondPassOn());
+        assertTrue(ok[0]);
+        configured(Map.of("secondPass", "maybe"), ok);
+        assertFalse(ok[0]);
+    }
+
+    @Test
     public void gfitMinHitsValues() {
         boolean[] ok = new boolean[1];
         Map<String, String> config = new HashMap<>();

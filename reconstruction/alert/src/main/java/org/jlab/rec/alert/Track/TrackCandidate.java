@@ -32,6 +32,11 @@ public class TrackCandidate {
 	private boolean fallback = false; ///< found by the classical fallback finder
 	public boolean isFallback() { return fallback; }
 	public void setFallback(boolean f) { fallback = f; }
+	private int source = 0; ///< AHDC::trackq source: 0 GNN, 1 second pass S seed, 2 second pass A seed (3 Hough = isFallback)
+	private double chi2ndf = -1; ///< second-pass final-fit chi2/ndf, -1 otherwise
+	public int getSource() { return fallback ? 3 : source; }
+	public double getChi2ndf() { return chi2ndf; }
+	public void setPass2(int source, double chi2ndf) { this.source = source; this.chi2ndf = chi2ndf; }
 
 	/** Candidate specialization — defaults to AHDC-only; finders that build
 	 *  AHDC+ATOF candidates (GNN) override it via {@link #setType}. */

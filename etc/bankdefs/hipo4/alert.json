@@ -714,5 +714,18 @@
       {"name": "pattern",       "type": "I", "info": "hit pattern: 11,12,21,22"},
       {"name": "idx", "type": "I", "info": "index of original AHDC::clusters row"}
     ]
+  },
+  {
+    "name": "AHDC::trackq",
+    "group": 23000,
+    "item": 36,
+    "info": "Track quality of the AHDC finders, written only with the second pass on (ALERT secondPass key): one row per AHDC::track row, same order, keyed by trackid",
+    "entries": [
+      {"name": "trackid", "type": "I", "info": "track id, as AHDC::track"},
+      {"name": "source", "type": "B", "info": "finder of the track: 0 GNN, 1 second pass ATOF + electron-vz seed (S), 2 second pass AHDC-only seed (A), 3 Hough fallback (AHDC::track p_drift = -1)"},
+      {"name": "nhits", "type": "S", "info": "number of hits of the track, as AHDC::track n_hits"},
+      {"name": "nlayers", "type": "B", "info": "number of distinct AHDC layers among the hits"},
+      {"name": "chi2ndf", "type": "F", "info": "chi2/ndf of the second-pass final helix fit through the beam line (hits and vz, t priors), before same-layer hits are reduced to the clusters of the track; -1 for GNN and Hough tracks"}
+    ]
   }
 ]
