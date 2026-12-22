@@ -34,7 +34,7 @@ public class GFitConfigTest {
 	@Test
 	public void buildersReturnModifiedCopies() {
 		GFitConfig a = GFitConfig.stockDefault();
-		GFitConfig b = a.withBeam(1.5, -2.5).withZPrior(false).withWallUm(55.0).withAtofTimeHasStartSub(true);
+		GFitConfig b = a.withBeam(1.5, -2.5).withZPrior(false).withWallUm(55.0).withBz(-4.9);
 		assertNotSame(a, b);
 		assertEquals(0.0, a.beamX(), 0.0);
 		assertEquals(0.0, a.beamY(), 0.0);
@@ -44,7 +44,7 @@ public class GFitConfigTest {
 		assertEquals(-2.5, b.beamY(), 0.0);
 		assertTrue(!b.zOn());
 		assertEquals(55.0, b.wallUm(), 0.0);
-		assertTrue(b.atofTimeHasStartSub());
-		assertTrue(!a.atofTimeHasStartSub());
+		assertEquals(-4.9, b.bz(), 0.0);
+		assertEquals(5.0, a.bz(), 0.0);
 	}
 }

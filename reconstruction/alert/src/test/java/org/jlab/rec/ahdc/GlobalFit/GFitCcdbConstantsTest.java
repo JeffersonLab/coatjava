@@ -138,6 +138,12 @@ public class GFitCcdbConstantsTest {
 		assertArrayEquals(p.par(), a.par(), 0.0);
 		assertArrayEquals(p.recalOffset(), a.recalOffset(), 0.0);
 		assertArrayEquals(p.recalScale(), a.recalScale(), 0.0);
+		// a present table without the row (0, 0, 0) reads as zeros, which are no parameters either
+		absent.put(CcdbConstants.ATOF_POSITION, new IndexedTable(3, "eta_w/D:eta_b/D"));
+		CcdbConstants noRow = new CcdbConstants((run, name) -> absent.get(name));
+		assertArrayEquals(p.par(), noRow.atofPosition(1).par(), 0.0);
+		assertEquals(false, noRow.hasAtofPosition(1));
+		assertEquals(true, new CcdbConstants((run, name) -> present.get(name)).hasAtofPosition(1));
 		assertEquals(0.0, a.par()[AtofTerm.P_ETAW], 0.0);
 		assertEquals(0.0, a.par()[AtofTerm.P_ETAB], 0.0);
 	}

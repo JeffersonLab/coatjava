@@ -61,6 +61,7 @@ import org.apache.commons.math3.linear.RealMatrix;
 import org.jlab.clas.pdg.PDGDatabase;
 import org.jlab.clas.pdg.PDGParticle;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 
@@ -100,13 +101,14 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  * the CCDB table /geometry/beam/position (plus /calibration/alert/ahdc/time_offsets and
  * time_to_distance_wire with recovery), which are required through {@code requireConstants}. The optional tables
  * /calibration/alert/atof/gfit_position and gfit_bar_z are read once per run through the failure-tolerant
- * {@link AHDCEngine#loadOptionalStatusTable} loader, with one INFO line each; without gfit_position the fit has no ATOF term,
+ * {@link AHDCEngine#loadOptionalStatusTable} loader, with one log line each; a table that cannot be read stops the engine. Without gfit_position the fit has no
+ * ATOF term, which is a WARNING and flag 8192 in AHDC::gtrack because the momentum is then worse than that of the Kalman filter,
  * without gfit_bar_z the bar recalibration is neutral (offset 0, scale 1), and the fit still runs. A track with fewer than {@code gfitMinHits} fit hits is not fitted:
  * its AHDC::gtrack row has status 5, flag 4096 and the Kalman-filter state. With the master key on, the fit uses the
  * high-rate configuration, or the low-rate one while the running mean of ATOF wedges per event is below 14; the mean counts the
  * events with tracks of the run processed so far, so the choice depends on the processing order. With the
- * key off it is the stock fit. Use {@code gfit} together with {@code hcTier1}: with the master key off the fit subtracts the event
- * start time from the ATOF::hits times, from which the ATOF engine has already subtracted it, and {@link #init()} logs a WARNING.
+ * key off it is the stock fit. The fit is for protons only, with the energy loss of a hydrogen gas target. With {@code useStatusTable: "true"}
+ * in the global section, the recovery also leaves out the AHDC channels that the status table masks.
  *
  * The master key {@code hcTier1: "true"} (global section of the YAML, see {@link AlertTier1}; off by default) turns on the
  * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
@@ -175,11 +177,14 @@ public class ALERTEngine extends ReconstructionEngine {
         final IndexedTable ahdcGains;
         /** beam position {x, y} [mm] of the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table. */
         final double[] beam;
+        /** AHDC channel status for the hit recovery of the global fit, null without masking. */
+        final IndexedTable ahdcStatus;
 
-        RunConstants(int run, IndexedTable ahdcGains, double[] beam) {
+        RunConstants(int run, IndexedTable ahdcGains, double[] beam, IndexedTable ahdcStatus) {
             this.run = run;
             this.ahdcGains = ahdcGains;
             this.beam = beam;
+            this.ahdcStatus = ahdcStatus;
         }
     }
 
@@ -202,7 +207,9 @@ public class ALERTEngine extends ReconstructionEngine {
                     LOGGER.warning("beam table missing for run " + newRun + ", AHDC KF beamline point at the origin: " + e);
                 }
             }
-            c = new RunConstants(newRun, gains, beam);
+            IndexedTable status = gfitOn && gfitRecovery && AHDCEngine.useStatusTable(this)
+                    ? AHDCEngine.statusTable(this, "AHDC (global fit)", "/calibration/alert/ahdc/status", 3, true, newRun) : null;
+            c = new RunConstants(newRun, gains, beam, status);
             runConstants = c;
             return c;
         }
@@ -236,11 +243,19 @@ public class ALERTEngine extends ReconstructionEngine {
                 gfitNewTablesRun = run;
             }
             if (!gfitNewTables.containsKey(name)) {
-                IndexedTable t = AHDCEngine.loadOptionalStatusTable(name, GFitConstants.DEPTH, run,
-                        AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"));
-                LOGGER.info("ALERT global fit table " + name + ", run " + run + ": " + (t != null
-                        ? "found with " + t.getRowCount() + " rows"
-                        : name.equals(CcdbConstants.ATOF_POSITION) ? "not available, no ATOF term in the fit"
+                IndexedTable t;
+                try {
+                    t = AHDCEngine.loadOptionalStatusTable(name, GFitConstants.DEPTH, run,
+                            AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"));
+                } catch (IllegalStateException e) {
+                    LOGGER.log(Level.SEVERE, "ALERT global fit table " + name + ", run " + run + " could not be read, engine stopped", e);
+                    setFatal();
+                    throw e;
+                }
+                boolean noTerm = name.equals(CcdbConstants.ATOF_POSITION) && (t == null || !t.hasEntry(0, 0, 0));
+                LOGGER.log(noTerm ? Level.WARNING : Level.INFO, "ALERT global fit table " + name + ", run " + run + ": " + (t != null
+                        ? "found with " + t.getRowCount() + " rows" + (noTerm ? " but without row (0, 0, 0), no ATOF term in the fit" : "")
+                        : noTerm ? "not available, no ATOF term in the fit"
                         : "not available, neutral bar z recalibration (offset 0, scale 1)"));
                 gfitNewTables.put(name, t);
             }
@@ -355,9 +370,7 @@ public class ALERTEngine extends ReconstructionEngine {
         Map<String, Integer> tableMap = new HashMap<>();
         tableMap.put("/calibration/alert/ahdc/gains", 3);
         if (gfitOn) {
-            boolean tier1 = AlertTier1.on();
-            if (!tier1) LOGGER.warning("ALERT gfit is on without hcTier1: the event start time is subtracted twice from the ATOF times of the fit");
-            gfit = new GFitEngineAdapter(gfitRecovery, tier1, tier1 ? GFitConfig.Regime.AUTO : GFitConfig.Regime.HIGH, gfitMinHits, gfitWallUm);
+            gfit = new GFitEngineAdapter(gfitRecovery, AlertTier1.on() ? GFitConfig.Regime.AUTO : GFitConfig.Regime.HIGH, gfitMinHits, gfitWallUm);
             tableMap.putAll(gfit.officialTables());
         }
         if (AlertTier1.on()) {
@@ -402,7 +415,7 @@ public class ALERTEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
-        if (!AlertTier1.agrees(this, tier1)) return false;
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
 
         if (!event.hasBank("AHDC::adc"))
             return false;
@@ -1013,7 +1026,7 @@ public class ALERTEngine extends ReconstructionEngine {
         }
         if (gfit != null) {
             // Global track fit of every track on its hits after the second pass, alongside the KF: AHDC::gtrack
-            gfit.process(event, newRun, AHDC, this::gfitTable, AHDC_tracks, recoKFTracksBank, trackBank, vz_shift, IsMC);
+            gfit.process(event, newRun, AHDC, this::gfitTable, AHDC_tracks, recoKFTracksBank, trackBank, vz_shift, IsMC, constants.ahdcStatus);
         }
         /// Update the AHDC::hits bank : fill the residuals
         event.removeBank("AHDC::hits");

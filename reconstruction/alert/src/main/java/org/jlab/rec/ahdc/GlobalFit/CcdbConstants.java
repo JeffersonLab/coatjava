@@ -13,7 +13,7 @@ import org.jlab.utils.groups.IndexedTable;
  * index (0, 0, 0). The ATOF table comes from /calibration/alert/atof/gfit_position and gfit_bar_z; its time columns
  * {@code t_off ... t_fbg} are the bank-time entries of the position table.
  * <p>
- * The two ATOF tables are optional. Without gfit_position the ATOF term contributes nothing (response eta_w = eta_b = 0,
+ * The two ATOF tables are optional. Without gfit_position, or its row (0, 0, 0), the ATOF term contributes nothing (response eta_w = eta_b = 0,
  * all other values 1, as a present table with those values); without gfit_bar_z, or for a bar
  * with no row in it, the bar recalibration has offset 0 and scale 1. A value asked for from the beam table when the source does not have it (null) throws {@link MissingTableException}.
  */
@@ -67,9 +67,15 @@ public final class CcdbConstants implements GFitConstants {
 		return new double[] {10.0 * t[0].getDoubleValue("x_offset", 0, 0, 0), 10.0 * t[0].getDoubleValue("y_offset", 0, 0, 0)};
 	}
 
+	/** Whether the run has the ATOF position parameters: a gfit_position table with its row (0, 0, 0). */
+	public boolean hasAtofPosition(int run) {
+		IndexedTable pos = source.table(run, ATOF_POSITION);
+		return pos != null && pos.hasEntry(0, 0, 0);
+	}
+
 	@Override
 	public AtofPositionTable atofPosition(int run) {
-		IndexedTable pos = source.table(run, ATOF_POSITION), barZ = source.table(run, ATOF_BAR_Z);
+		IndexedTable pos = hasAtofPosition(run) ? source.table(run, ATOF_POSITION) : null, barZ = source.table(run, ATOF_BAR_Z);
 		double[] bz = new double[2 * 2 * AtofPositionTable.NBAR];      // bz_recal flat 2 x 60 x 2: [0, b, 0] offset, [1, b, 0] scale
 		for (int b = 0; b < AtofPositionTable.NBAR; b++) {
 			boolean row = barZ != null && barZ.hasEntry(b / 4, b % 4, 10);      // a missing row reads as scale 0

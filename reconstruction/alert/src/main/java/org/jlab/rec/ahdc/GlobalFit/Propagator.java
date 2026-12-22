@@ -43,6 +43,9 @@ public final class Propagator {
 	private final double mass = MASS, m2 = MASS * MASS, zp = ZP, qk = KAPPA * ZP;
 
 	/** proton propagator on the NIST PSTAR tables of {@link StoppingTables#proton()}. */
+	/** the field map. */
+	public FieldGrid field() { return fld; }
+
 	public Propagator(FieldGrid f, MaterialStack s, double beamX, double beamY) {
 		this(f, s, StoppingTables.proton(), beamX, beamY);
 	}

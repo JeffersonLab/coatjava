@@ -498,7 +498,7 @@
     "name": "AHDC::gtrack",
     "group": 23000,
     "item": 28,
-    "info": "Reco global fit tracks (ALERT gfit key), one row per AHDC::track row, in the same order; matched to AHDC::kftrack by trackid",
+    "info": "Reco global fit tracks (ALERT gfit key), proton hypothesis with a hydrogen gas target, one row per AHDC::track row, in the same order; matched to AHDC::kftrack by trackid",
     "entries": [
       {
         "name": "trackid",
@@ -511,7 +511,7 @@
       }, {
         "name": "flags",
         "type": "S",
-        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF row near the seed, 64 no electron vertex (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state"
+        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF row near the seed, 64 no electron vertex or a Forward Tagger electron (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state, 8192 no ATOF position parameters in CCDB, fit without the ATOF term"
       }, {
         "name": "x",
         "type": "F",

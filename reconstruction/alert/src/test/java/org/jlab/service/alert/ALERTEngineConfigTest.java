@@ -84,9 +84,9 @@ public class ALERTEngineConfigTest {
         assertTrue(ok[0]);
         assertEquals(55.0, engine.getGfitWallUm(), 0.0);
         // no key leaves the wall of the configuration unchanged
-        GFitEngineAdapter off = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, Double.NaN);
+        GFitEngineAdapter off = new GFitEngineAdapter(true, GFitConfig.Regime.HIGH, 0, Double.NaN);
         assertEquals(GFitConfig.stockDefault().wallUm(), off.fitConfig().wallUm(), 0.0);
-        GFitEngineAdapter on = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, 55.0);
+        GFitEngineAdapter on = new GFitEngineAdapter(true, GFitConfig.Regime.HIGH, 0, 55.0);
         assertEquals(55.0, on.fitConfig().wallUm(), 0.0);
         for (String b : new String[] {"-1", "1000", "abc", "NaN", "off"}) {
             Map<String, String> bad = new HashMap<>();
@@ -96,20 +96,17 @@ public class ALERTEngineConfigTest {
         }
     }
 
-    /** the master key picks the fit configuration: high-rate with start subtraction when on, the stock fit when off. */
+    /** the master key picks the fit configuration: high-rate when on, the stock fit when off. */
     @Test
     public void fitConfigFollowsMasterKey() {
         try {
             AlertTier1.set(true);
-            GFitConfig on = GFitEngineAdapter.config(true, GFitConfig.Regime.AUTO);
+            GFitConfig on = GFitEngineAdapter.config(GFitConfig.Regime.AUTO);
             assertEquals(GFitConfig.highRateDefault().errScale(), on.errScale(), 0.0);
-            assertTrue(on.atofTimeHasStartSub());
-            assertFalse(GFitEngineAdapter.config(false, GFitConfig.Regime.HIGH).atofTimeHasStartSub());
-            assertEquals(GFitConfig.lowRateDefault().errScale(), GFitEngineAdapter.config(true, GFitConfig.Regime.LOW).errScale(), 0.0);
+            assertEquals(GFitConfig.lowRateDefault().errScale(), GFitEngineAdapter.config(GFitConfig.Regime.LOW).errScale(), 0.0);
             AlertTier1.set(false);
-            GFitConfig off = GFitEngineAdapter.config(true, GFitConfig.Regime.AUTO);
+            GFitConfig off = GFitEngineAdapter.config(GFitConfig.Regime.AUTO);
             assertEquals(GFitConfig.stockDefault().errScale(), off.errScale(), 0.0);
-            assertFalse(off.atofTimeHasStartSub());
         } finally {
             AlertTier1.set(false);
         }
@@ -118,8 +115,8 @@ public class ALERTEngineConfigTest {
     /** the recovery adds the two AHDC time tables to the beam position and the two new ATOF tables of the fit. */
     @Test
     public void requiredTablesFollowRecovery() {
-        GFitEngineAdapter withRecovery = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, Double.NaN);
-        GFitEngineAdapter noRecovery = new GFitEngineAdapter(false, true, GFitConfig.Regime.HIGH, 0, Double.NaN);
+        GFitEngineAdapter withRecovery = new GFitEngineAdapter(true, GFitConfig.Regime.HIGH, 0, Double.NaN);
+        GFitEngineAdapter noRecovery = new GFitEngineAdapter(false, GFitConfig.Regime.HIGH, 0, Double.NaN);
         Map<String, Integer> with = withRecovery.requiredTables();
         Map<String, Integer> without = noRecovery.requiredTables();
         assertEquals(3, with.size());
@@ -136,8 +133,8 @@ public class ALERTEngineConfigTest {
     @Test
     public void onlyOfficialTablesAreRequiredFromTheConstantsManager() {
         assertEquals(Set.of("/calibration/alert/atof/gfit_position", "/calibration/alert/atof/gfit_bar_z"), GFitEngineAdapter.NEW_TABLES);
-        Map<String, Integer> with = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
-        Map<String, Integer> without = new GFitEngineAdapter(false, true, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
+        Map<String, Integer> with = new GFitEngineAdapter(true, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
+        Map<String, Integer> without = new GFitEngineAdapter(false, GFitConfig.Regime.HIGH, 0, Double.NaN).officialTables();
         assertEquals(Set.of("/geometry/beam/position", "/calibration/alert/ahdc/time_offsets",
             "/calibration/alert/ahdc/time_to_distance_wire"), with.keySet());
         assertEquals(Set.of("/geometry/beam/position"), without.keySet());
