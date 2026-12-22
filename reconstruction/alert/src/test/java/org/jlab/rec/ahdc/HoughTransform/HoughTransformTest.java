@@ -15,7 +15,6 @@ import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public class HoughTransformTest {
@@ -100,10 +99,7 @@ public class HoughTransformTest {
         assertTrue(candidates > 100);
     }
 
-    /**
-     * Clusters at small radius in a narrow phi range put maxima in the first or last theta bin, where the
-     * switch-off path throws ArrayIndexOutOfBoundsException.
-     */
+    /** Clusters at small radius in a narrow phi range put accumulator maxima in the first or last theta bin. */
     private static List<AHDCCluster> edgeEvent(Random random) {
         List<AHDCCluster> clusters = new ArrayList<>();
         double radius = 17 + 3 * random.nextDouble();
@@ -115,41 +111,33 @@ public class HoughTransformTest {
         return clusters;
     }
 
-    /** True when the reference throws at an edge maximum; the new implementation must then throw too. */
-    private static boolean referenceThrows(List<AHDCCluster> clusters) {
-        try {
-            ReferenceHoughTransform.find_tracks(new ArrayList<>(clusters));
-        } catch (ArrayIndexOutOfBoundsException e) {
-            assertThrows(ArrayIndexOutOfBoundsException.class,
-                    () -> new HoughTransform().find_tracks(new ArrayList<>(clusters)));
-            return true;
+    @Test
+    public void maximumInAnEdgeBinDoesNotThrow() {
+        AlertTier1.set(false);
+        Random random = new Random(2);
+        for (int event = 0; event < 30; event++) {
+            new HoughTransform().find_tracks(edgeEvent(random));
         }
-        compare(clusters);
-        return false;
     }
 
     @Test
     public void sameCandidatesAsReferenceAtEdgeBins() {
         Random random = new Random(2);
-        int edge = 0;
         for (int event = 0; event < 30; event++) {
             List<AHDCCluster> clusters = edgeEvent(random);
             compare(clusters);
             AlertTier1.set(false);
-            if (referenceThrows(clusters)) edge++;
+            compare(clusters);
             AlertTier1.set(true);
         }
-        assertTrue(edge > 0);
     }
 
     @Test
     public void sameCandidatesAsReferenceWithSwitchOff() {
         AlertTier1.set(false);
         Random random = new Random(3);
-        int completed = 0;
         for (int event = 0; event < 20; event++) {
-            if (!referenceThrows(randomEvent(random, 1 + random.nextInt(14)))) completed++;
+            compare(randomEvent(random, 1 + random.nextInt(14)));
         }
-        assertTrue(completed > 0);
     }
 }
