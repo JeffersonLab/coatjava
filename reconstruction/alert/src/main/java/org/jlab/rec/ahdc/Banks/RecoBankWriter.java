@@ -134,7 +134,6 @@ public class RecoBankWriter {
 		return bank;
 	}
 
-	/// Here the relavant informations of the tracks are filled in the Kalman Filter
 	private static List<Track> validKfTracks(List<Track> tracks) {
 		List<Track> valid = new ArrayList<>(tracks.size());
 		for (Track track : tracks) if (isValidKfTrack(track)) valid.add(track);
@@ -170,6 +169,7 @@ public class RecoBankWriter {
 		return new DataBank[] {fit, hits};
 	}
 
+	/// Here the relavant informations of the tracks are filled in the Kalman Filter
 	public DataBank fillAHDCKFTrackBank(DataEvent event, ArrayList<Track> tracks) {
 		if (tracks == null || tracks.isEmpty()) return null;
 
