@@ -31,7 +31,8 @@ public class RecoBankWriter {
 			bank.setInt("wire", i, hitList.get(i).getWireId());
 			bank.setDouble("doca", i, hitList.get(i).getDoca());
 			bank.setDouble("residual", i, hitList.get(i).getResidual());
-			bank.setDouble("residual_LR", i, AlertTier1.on() ? hitList.get(i).getDafWeight() : hitList.get(i).getResidual_LR());
+			bank.setDouble("residual_LR", i, hitList.get(i).getResidual_LR());
+			if (AlertTier1.on()) bank.setDouble("fit_weight", i, hitList.get(i).getDafWeight());
 			bank.setDouble("time", i, hitList.get(i).getTime());
 			bank.setInt("adc", i, (int) hitList.get(i).getADC());
 			bank.setDouble("timeOverThreshold", i, hitList.get(i).getToT());
@@ -172,6 +173,11 @@ public class RecoBankWriter {
 			bank.setFloat("p_drift", row, (float) track.get_p_drift());
 			bank.setFloat("chi2", row, (float) track.get_chi2());
 			bank.setFloat("sum_residuals", row, (float) track.get_sum_residuals());
+
+			if (AlertTier1.on()) {
+				bank.setFloat("fit_chi2", row, (float) track.get_fit_chi2());
+				bank.setInt("fit_ndf", row, track.get_fit_ndf());
+			}
 
 			// track projection on ATOF surface S1
 			Stepper stepper_s1 = track.get_ATOF_S1_stepper();

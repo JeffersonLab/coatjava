@@ -89,7 +89,6 @@ public class KalmanFilter {
 
             // Loop over tracks
 			for (Track track : tracks) {
-			  boolean v2FitDone = false;
 			  try {
 			    track.set_kfFailed(false);
 			    /// Initialize state vector
@@ -119,7 +118,6 @@ public class KalmanFilter {
 				if (KF_V2) {
 					if (counter == 1 && AHDC_hits.size() >= 3) initialStateEstimate = wireSeed(AHDC_hits, magfield);
 					TrackFitter = fitV2(track, initialStateEstimate, AHDC_hits, beam_hit, propagator);
-					v2FitDone = true;
 				} else
 				// Loop over number of iterations
 			    for (int k = 0; k < Niter; k++) {
@@ -191,12 +189,11 @@ public class KalmanFilter {
 			    double chi2 = 0;
 			    for (Hit hit : AHDC_hits) {
                     sum_residuals += hit.getResidual();
-                    chi2 += Math.pow(hit.getResidual(),2)/hit.getMeasurementNoiseMatrix().getEntry(0,0);
+                    // the DAF weight of the hit (1 without KF_V2) belongs to fit_chi2, not to this column
+                    chi2 += Math.pow(hit.getResidual(),2)/hit.getDocaVariance();
 			    }
 			    track.set_sum_residuals(sum_residuals);
-			    if (!KF_V2) { // with KF_V2 chi2 and ndf are already set by fitV2
 			    track.set_chi2(chi2/(AHDC_hits.size()-3));
-			    }
 			    track.set_p_drift(p_drift);
 			    track.set_path(s);
 
@@ -259,28 +256,21 @@ public class KalmanFilter {
 				  }
 				} // end propagation towards ATOF surface
 			  } catch (Exception e) {
-				if (KF_V2) {
-					if (!v2FitDone) markFailedV2(track, e);
-					else LOGGER.log(Level.FINE, "post-fit propagation failed", e);
-					continue;
-				}
 				// a failed fit marks this track invalid (rejected by RecoBankWriter) and its hits unfitted;
-				// the other tracks are still fitted
+				// the other tracks are still fitted. The state stays as it was, so the next pass starts from it again
 				track.set_kfFailed(true);
 				for (Hit hit : track.getHits()) {
 					hit.setResidual(Double.NaN);
 					hit.setResidual_LR(Double.NaN);
+					hit.clearDafWeights();
 				}
 				LOGGER.log(Level.FINE, "Kalman Filter propagation failed...", e);
 			  }
 			}//end of loop on track candidates
 	}
-	private KFitter fitV2(Track track, RealVector start, ArrayList<Hit> hits, RadialKFHit beamHit, Propagator propagator) throws Exception {
+	KFitter fitV2(Track track, RealVector start, ArrayList<Hit> hits, RadialKFHit beamHit, Propagator propagator) throws Exception {
 		if (hits.isEmpty()) {
 			throw new IllegalStateException("no hits");
-		}
-		for (int i = 0; i < start.getDimension(); i++) {
-			if (!Double.isFinite(start.getEntry(i))) throw new IllegalStateException("non-finite seed (earlier fit failed)");
 		}
 		for (Hit hit : hits) hit.clearDafWeights();
 		RadialKFHit atofHit = !track.getATOFHits().isEmpty() ? track.getATOFHits().get(0) : null;
@@ -336,8 +326,8 @@ public class KalmanFilter {
 			nHits = hits.size();
 			backward = unsigned;
 		}
-		track.set_chi2(backward.chi2);
-		track.set_ndf((int) Math.round(nHits) + nBeam - 5);
+		track.set_fit_chi2(backward.chi2);
+		track.set_fit_ndf((int) Math.round(nHits) + nBeam - 5);
 		return backward;
 	}
 
@@ -347,7 +337,7 @@ public class KalmanFilter {
 	 * phi0 is the direction at the beamline and |slope| = 1/(2R) gives pT. The z0 range is the vertex
 	 * constraint +-30 mm when one is defined, otherwise the whole chamber.
 	 */
-	private RealVector wireSeed(ArrayList<Hit> hits, double magfield) {
+	RealVector wireSeed(ArrayList<Hit> hits, double magfield) {
 		int n = hits.size();
 		double[] ox = new double[n], oy = new double[n], oz = new double[n], dx = new double[n], dy = new double[n], dz = new double[n], r = new double[n];
 		for (int i = 0; i < n; i++) {
@@ -415,14 +405,6 @@ public class KalmanFilter {
 		double sp2 = Math.pow(V2_PSIG * p, 2);
 		double sxy2 = V2_XYSIG * V2_XYSIG;
 		return MatrixUtils.createRealDiagonalMatrix(new double[]{sxy2, sxy2, V2_ZSIG * V2_ZSIG, sp2, sp2, sp2});
-	}
-
-	private static void markFailedV2(Track track, Exception e) {
-		track.setPositionAndMomentumVec(new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN, Double.NaN});
-		track.set_chi2(-1);
-		track.set_ndf(-1);
-		track.set_kfFailed(true);
-		LOGGER.log(Level.FINE, "AHDC KF v2 fit failed", e);
 	}
 
 	public void set_Niter(int Niter) {this.Niter = Niter;}
