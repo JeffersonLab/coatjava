@@ -231,7 +231,7 @@
       }, {
         "name": "residual_LR",
         "type": "D",
-        "info": "residual Left-Right (mm) calculated by the Kalman Filter and used for the AHDC alignment. With hcTier1 on it holds the DAF weight of the hit"
+        "info": "residual Left-Right (mm) calculated by the Kalman Filter and used for the AHDC alignment"
       }, {
         "name": "time",
         "type": "D",
@@ -248,6 +248,10 @@
         "name": "trackid",
         "type": "I",
         "info": "track id, is -1 if not associated to a Track"
+      }, {
+        "name": "fit_weight",
+        "type": "D",
+        "info": "weight of the hit in the Kalman fit with hcTier1 on: 1 full weight, 0 outlier. Not filled (0) with hcTier1 off"
       }
     ]
   }, {
@@ -480,6 +484,14 @@
       "name": "atof_match",
       "type": "B",
       "info": "1 if there is a ATOF match, 0 if not"
+      }, {
+        "name": "fit_chi2",
+        "type": "F",
+        "info": "total chi2 of the Kalman fit with hcTier1 on, over the AHDC hits (weighted), the beamline and the ATOF hit. Not filled (0) with hcTier1 off"
+      }, {
+        "name": "fit_ndf",
+        "type": "I",
+        "info": "degrees of freedom of fit_chi2; can be 0 or negative for few hits. Not filled (0) with hcTier1 off"
       }
     ]
   }, {

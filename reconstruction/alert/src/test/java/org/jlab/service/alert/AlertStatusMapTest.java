@@ -214,14 +214,14 @@ public class AlertStatusMapTest {
         assertTrue(AHDCEngine.useStatusTable(engineWithKey("true")));
     }
 
-    /** Log levels of a loadOptionalStatusTable call on the sqlite CCDB file {@code db}; the table must come back null. */
-    private static List<Level> loadLevels(File db, String table) {
+    /** Log levels of a statusTable call with masking requested on the sqlite CCDB file {@code db}; the table must come back null. */
+    private static List<Level> statusLevels(File db, AHDCEngine engine) {
         String clas12Dir = System.getProperty("CLAS12DIR"), ccdb = System.getProperty("CCDB_DATABASE");
         Logger logger = Logger.getLogger(AHDCEngine.class.getName());
         Level level = logger.getLevel();
         List<Level> levels = new ArrayList<>();
         Handler handler = new Handler() {
-            @Override public void publish(LogRecord r) { if (r.getMessage().contains(table)) levels.add(r.getLevel()); }
+            @Override public void publish(LogRecord r) { if (r.getMessage().startsWith("AHDC channel status")) levels.add(r.getLevel()); }
             @Override public void flush() {}
             @Override public void close() {}
         };
@@ -230,7 +230,7 @@ public class AlertStatusMapTest {
             System.setProperty("CCDB_DATABASE", db.getName());
             logger.setLevel(Level.ALL);
             logger.addHandler(handler);
-            assertNull(AHDCEngine.loadOptionalStatusTable(table, 3, 11, "default", null));
+            assertNull(AHDCEngine.statusTable(engine, "AHDC", "/calibration/alert/ahdc/status", 3, true, 11));
         } finally {
             logger.removeHandler(handler);
             logger.setLevel(level);
@@ -240,9 +240,9 @@ public class AlertStatusMapTest {
         return levels;
     }
 
-    /** An absent optional table is silent; a database that cannot be read gives a WARNING that names the table. */
+    /** With masking requested an absent table warns and goes on; a database that cannot be read stops the engine. */
     @Test
-    public void databaseErrorIsNotReportedAsAbsentTable() throws Exception {
+    public void unreadableStatusTableIsNotTakenForAnAbsentOne() throws Exception {
         Assume.assumeTrue(System.getenv("CCDB_CONNECTION") == null && System.getenv("CCDB_DATABASE") == null);
         File dir = Files.createTempDirectory("ccdb").toFile();
         File empty = new File(dir, "empty.sqlite"), broken = new File(dir, "broken.sqlite");
@@ -257,9 +257,12 @@ public class AlertStatusMapTest {
                 s.execute("CREATE TABLE columns (id, name, columnType, typeId, `order`)");
             }
             Files.writeString(broken.toPath(), "this is not a database, so every query of it fails");
-            assertEquals(List.of(Level.FINE), loadLevels(empty, "/calibration/alert/atof/gfit_bar_z"));
-            assertEquals(List.of(Level.FINE), loadLevels(empty, "/gfit_bar_z"));
-            assertEquals(List.of(Level.WARNING), loadLevels(broken, "/calibration/alert/atof/gfit_bar_z"));
+            AHDCEngine engine = engineWithKey("true");
+            assertEquals(List.of(Level.WARNING), statusLevels(empty, engine));
+            assertFalse(engine.getFatal());
+            assertEquals(List.of(Level.SEVERE), statusLevels(broken, engine));
+            assertTrue(engine.getFatal());
+            assertFalse(engine.processDataEventUser(emptyEvent()));
         } finally {
             empty.delete();
             broken.delete();
