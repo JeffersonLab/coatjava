@@ -543,47 +543,47 @@
       }, {
         "name": "x",
         "type": "F",
-        "info": "x of the point of closest approach to the beam line in mm, NaN unless status 0"
+        "info": "x of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "y",
         "type": "F",
-        "info": "y of the point of closest approach to the beam line in mm, NaN unless status 0"
+        "info": "y of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "z",
         "type": "F",
-        "info": "z of the point of closest approach to the beam line in mm, NaN unless status 0"
+        "info": "z of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "px",
         "type": "F",
-        "info": "px in MeV, NaN unless status 0"
+        "info": "px in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "py",
         "type": "F",
-        "info": "py in MeV, NaN unless status 0"
+        "info": "py in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "pz",
         "type": "F",
-        "info": "pz in MeV, NaN unless status 0"
+        "info": "pz in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "d0",
         "type": "F",
-        "info": "signed distance of closest approach to the beam line in mm, NaN unless status 0"
+        "info": "signed distance of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "phi0",
         "type": "F",
-        "info": "azimuth of the momentum at closest approach in rad, NaN unless status 0"
+        "info": "azimuth of the momentum at closest approach in rad; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "p",
         "type": "F",
-        "info": "momentum in MeV, NaN unless status 0"
+        "info": "momentum in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "z0",
         "type": "F",
-        "info": "z at closest approach in mm, NaN unless status 0"
+        "info": "z at closest approach in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "theta",
         "type": "F",
-        "info": "polar angle in rad, NaN unless status 0"
+        "info": "polar angle in rad; fit result for status 0, Kalman-filter state for status 5, else NaN"
       }, {
         "name": "c00",
         "type": "F",
@@ -647,7 +647,7 @@
       }, {
         "name": "cost",
         "type": "F",
-        "info": "final cost (-2 log likelihood), NaN for status 2 and 4"
+        "info": "final cost (-2 log likelihood), NaN for status 2, 4 and 5"
       }, {
         "name": "n_hits",
         "type": "S",
