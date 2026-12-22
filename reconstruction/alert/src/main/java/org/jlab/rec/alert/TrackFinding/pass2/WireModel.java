@@ -20,4 +20,16 @@ public interface WireModel {
 
     /** wire point at z (mm): out[0] = radius, out[1] = azimuth. */
     void at(int h, double z, double[] out);
+
+    /** The wires reflected in the x-z plane (y to -y): every azimuth changes sign. */
+    default WireModel mirrored() {
+        WireModel w = this;
+        return new WireModel() {
+            @Override public int layer(int h) { return w.layer(h); }
+            @Override public double radius(int h) { return w.radius(h); }
+            @Override public double base(int h) { return -w.base(h); }
+            @Override public double slope(int h) { return -w.slope(h); }
+            @Override public void at(int h, double z, double[] out) { w.at(h, z, out); out[1] = -out[1]; }
+        };
+    }
 }

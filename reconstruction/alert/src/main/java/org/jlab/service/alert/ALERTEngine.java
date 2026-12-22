@@ -395,6 +395,12 @@ public class ALERTEngine extends ReconstructionEngine {
         return (runBank.getFloat("torus", 0) > 0) ? -67 : -36;
     }
 
+    /** Second-pass inputs of an event; the bending direction follows the solenoid scale of RUN::config, as in the Kalman filter. */
+    static EventContext secondPassContext(DataEvent event, DataBank runBank, boolean simulation, double[] beam, boolean startSubtracted) {
+        return EventContext.fromEvent(event, vzShift(runBank), beam[0], beam[1], wedgeTimeOrigin(event, simulation, startSubtracted),
+                runBank.getFloat("solenoid", 0) > 0);
+    }
+
     public void setB(double B) {
         this.b = B;
     }
@@ -553,8 +559,7 @@ public class ALERTEngine extends ReconstructionEngine {
             List<AtofHitStub> atofHitsForGNN = extractAtofHits(event);
             TrackFinderResult trackResult;
             if (trackFinder instanceof Pass2TrackFinder secondPass) {
-                double[] xy = constants.secondPassBeam;
-                EventContext ctx = EventContext.fromEvent(event, vzShift(runBank), xy[0], xy[1]);
+                EventContext ctx = secondPassContext(event, runBank, simulation, constants.secondPassBeam, ATOFEngine.isStartTimeSubtracted());
                 trackResult = secondPass.findTracks(AHDC_Hits, atofHitsForGNN, ctx);
             } else {
                 trackResult = trackFinder.findTracks(AHDC_Hits, atofHitsForGNN);

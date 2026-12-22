@@ -13,7 +13,9 @@ import org.apache.commons.math3.linear.SingularValueDecomposition;
  * seed sources and a hit-disjoint arbiter.
  *
  * <p>Model: phi(R) = phi0 + asin(kappa R / 2); a stereo wire is sampled at z = vz + t s(R) with
- * s = 2 asin(kappa R / 2) / kappa; the hit residual is |azimuthal distance to the wire| - doca.
+ * s = 2 asin(kappa R / 2) / kappa; the hit residual is |azimuthal distance to the wire| - doca. With kappa &gt; 0 this is a track
+ * that turns counterclockwise seen from +z, as positive particles do for a solenoid field along -z; for the other field
+ * direction the event is reflected in the x-z plane first.
  * Seed S: one road per in-time ATOF cluster, with the forward electron's vz as prior (events with an electron only).
  * Seed A: AHDC only, full azimuth, t scanned. Arbiter: S candidates by final chi2/ndf, then A on the remaining hits;
  * a candidate sharing hits with an accepted one loses them and is refitted, kept only if it still passes.</p>
@@ -69,8 +71,10 @@ public final class Pass2Engine {
      * @param wm wire model of the event's hits (layer index 0-7 for every available hit)
      * @param doca doca (mm) per hit
      * @param avail hits the engine may use (not on a GNN track)
+     * @return the candidates; their phi0 is that of the reflected event when {@code ctx.clockwise()}
      */
     public Result runChain(WireModel wm, double[] doca, boolean[] avail, EventContext ctx) {
+        if (ctx.clockwise()) return runChain(wm.mirrored(), doca, avail, ctx.mirrored());
         Ev E = new Ev(wm, doca, ctx);
         boolean[] used = new boolean[E.n];
         for (int h = 0; h < E.n; h++) used[h] = !avail[h];

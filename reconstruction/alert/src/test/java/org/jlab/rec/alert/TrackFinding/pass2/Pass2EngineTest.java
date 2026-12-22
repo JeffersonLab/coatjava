@@ -88,7 +88,7 @@ public class Pass2EngineTest {
     public void minHits() {
         double phi0 = -1.2, k = 0.004, t = 0.3;
         Hits h = new Hits().helix(phi0, k, 0, t, 1, 3, 5, 7);
-        EventContext ctx = new EventContext(0.0, new double[][] {atof(phi0, k, 0, t, 1)}, 0, 0);
+        EventContext ctx = new EventContext(0.0, new double[][] {atof(phi0, k, 0, t, 1)}, 0, 0, false);
         assertTrue(h.run(ctx).accepted().isEmpty());
     }
 
@@ -106,11 +106,11 @@ public class Pass2EngineTest {
     public void sNeedsElectron() {
         double phi0 = 0.3, k = 0.005, t = 0.25;
         Hits h = new Hits().helix(phi0, k, 0, t, 0, 1, 2, 3, 4, 5, 6, 7);
-        EventContext noEle = new EventContext(Double.NaN, new double[][] {atof(phi0, k, 0, t, 1)}, 0, 0);
+        EventContext noEle = new EventContext(Double.NaN, new double[][] {atof(phi0, k, 0, t, 1)}, 0, 0, false);
         Pass2Engine.Result r = h.run(noEle);
         for (Pass2Candidate c : r.all()) assertEquals('A', c.seed);
         assertEquals(1, r.accepted().size());
-        EventContext ele = new EventContext(0.0, noEle.atof(), 0, 0);
+        EventContext ele = new EventContext(0.0, noEle.atof(), 0, 0, false);
         assertEquals('S', h.run(ele).accepted().get(0).seed);
     }
 
@@ -118,7 +118,7 @@ public class Pass2EngineTest {
     public void sSeedAwayFromTheOrigin() {
         double phi0 = 0.3, k = 0.005, t = 0.25, vz = -120;
         Hits h = new Hits().helix(phi0, k, vz, t, 0, 1, 2, 3, 4, 5, 6, 7);
-        Pass2Engine.Result r = h.run(new EventContext(vz, new double[][] {atof(phi0, k, vz, t, 1)}, 0, 0));
+        Pass2Engine.Result r = h.run(new EventContext(vz, new double[][] {atof(phi0, k, vz, t, 1)}, 0, 0, false));
         assertEquals(1, r.accepted().size());
         assertEquals('S', r.accepted().get(0).seed);
         assertEquals(8, r.accepted().get(0).hits.length);
@@ -133,7 +133,7 @@ public class Pass2EngineTest {
         Hits h = new Hits().add(p1, k1, 0, 0, 0, 0.006);
         for (int l = 1; l < 8; l++) h.add(p1, k1, 0, 0, l, -0.006);
         for (int l = 1; l < 8; l++) h.add(p2, k2, 0, 0, l, 0.006);
-        EventContext ctx = new EventContext(0.0, new double[][] {atof(p1, k1, 0, 0, 1), atof(p2, k2, 0, 0, 2)}, 0, 0);
+        EventContext ctx = new EventContext(0.0, new double[][] {atof(p1, k1, 0, 0, 1), atof(p2, k2, 0, 0, 2)}, 0, 0, false);
         Pass2Engine.Result r = h.run(ctx);
         assertEquals(2, r.accepted().size());
         Set<Integer> seen = new HashSet<>();
