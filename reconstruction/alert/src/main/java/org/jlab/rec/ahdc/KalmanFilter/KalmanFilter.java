@@ -190,7 +190,7 @@ public class KalmanFilter {
 			    double chi2 = 0;
 			    for (Hit hit : AHDC_hits) {
                     sum_residuals += hit.getResidual();
-                    // the DAF weight of the hit (1 without KF_V2) belongs to fit_chi2, not to this column
+                    // the DAF weight of the hit (1 without KF_V2) belongs to AHDC::kffit.chi2, not to this column
                     chi2 += Math.pow(hit.getResidual(),2)/hit.getDocaVariance();
 			    }
 			    track.set_sum_residuals(sum_residuals);

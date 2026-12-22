@@ -400,7 +400,7 @@ public class ALERTEngine extends ReconstructionEngine {
         this.registerOutputBank(
                 "AHDC::preclusters", "AHDC::clusters", "AHDC::track",
                 "AHDC::interclusters", "AHDC::docaclusters", "AHDC::ai:prediction",
-                "AHDC::mc", "AHDC::kftrack",
+                "AHDC::mc", "AHDC::kftrack", "AHDC::kffit", "AHDC::kfhits",
                 "ALERT::projections", "ALERT::ai:projections", 
                 "ALERT::ai:prepid", "ALERT::ai:pid");
 
@@ -1029,6 +1029,7 @@ public class ALERTEngine extends ReconstructionEngine {
         if (recoKFTracksBank != null) {
             event.appendBank(recoKFTracksBank);
         }
+        if (AlertTier1.on()) event.appendBanks(ahdc_writer.fillKFFitBanks(event, AHDC_tracks));
         if (gfit != null) {
             // Global track fit of every track on its hits after the second pass, alongside the KF: AHDC::gtrack
             gfit.process(event, newRun, AHDC, this::gfitTable, AHDC_tracks, recoKFTracksBank, trackBank, vz_shift, IsMC, constants.ahdcStatus);

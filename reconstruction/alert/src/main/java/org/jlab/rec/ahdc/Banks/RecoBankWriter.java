@@ -32,7 +32,6 @@ public class RecoBankWriter {
 			bank.setDouble("doca", i, hitList.get(i).getDoca());
 			bank.setDouble("residual", i, hitList.get(i).getResidual());
 			bank.setDouble("residual_LR", i, hitList.get(i).getResidual_LR());
-			if (AlertTier1.on()) bank.setDouble("fit_weight", i, hitList.get(i).getDafWeight());
 			bank.setDouble("time", i, hitList.get(i).getTime());
 			bank.setInt("adc", i, (int) hitList.get(i).getADC());
 			bank.setDouble("timeOverThreshold", i, hitList.get(i).getToT());
@@ -136,15 +135,45 @@ public class RecoBankWriter {
 	}
 
 	/// Here the relavant informations of the tracks are filled in the Kalman Filter
+	private static List<Track> validKfTracks(List<Track> tracks) {
+		List<Track> valid = new ArrayList<>(tracks.size());
+		for (Track track : tracks) if (isValidKfTrack(track)) valid.add(track);
+		return valid;
+	}
+
+	/**
+	 * The banks AHDC::kffit and AHDC::kfhits of the tier-1 fit, none without a valid track. They are separate banks because
+	 * EngineProcessor writes a bank that the input dictionary knows with the columns of the input file.
+	 */
+	public DataBank[] fillKFFitBanks(DataEvent event, List<Track> tracks) {
+		List<Track> valid = validKfTracks(tracks);
+		if (valid.isEmpty()) return new DataBank[0];
+		DataBank fit = event.createBank("AHDC::kffit", valid.size());
+		int nHits = 0;
+		for (int i = 0; i < valid.size(); i++) {
+			Track track = valid.get(i);
+			fit.setInt("trackid", i, track.get_trackId());
+			fit.setFloat("chi2", i, (float) track.get_fit_chi2());
+			fit.setInt("ndf", i, track.get_fit_ndf());
+			nHits += track.getHits().size();
+		}
+		if (nHits == 0) return new DataBank[] {fit};
+		DataBank hits = event.createBank("AHDC::kfhits", nHits);
+		int row = 0;
+		for (Track track : valid) {
+			for (Hit hit : track.getHits()) {
+				hits.setShort("id", row, (short) hit.getId());
+				hits.setInt("trackid", row, track.get_trackId());
+				hits.setFloat("weight", row++, (float) hit.getDafWeight());
+			}
+		}
+		return new DataBank[] {fit, hits};
+	}
+
 	public DataBank fillAHDCKFTrackBank(DataEvent event, ArrayList<Track> tracks) {
 		if (tracks == null || tracks.isEmpty()) return null;
 
-		List<Track> validKfTracks = new ArrayList<>(tracks.size());
-		for (Track track : tracks) {
-			if (isValidKfTrack(track)) {
-				validKfTracks.add(track);
-			}
-		}
+		List<Track> validKfTracks = validKfTracks(tracks);
 		if (validKfTracks.isEmpty()) return null;
 
 		DataBank bank = event.createBank("AHDC::kftrack", validKfTracks.size());
@@ -173,11 +202,6 @@ public class RecoBankWriter {
 			bank.setFloat("p_drift", row, (float) track.get_p_drift());
 			bank.setFloat("chi2", row, (float) track.get_chi2());
 			bank.setFloat("sum_residuals", row, (float) track.get_sum_residuals());
-
-			if (AlertTier1.on()) {
-				bank.setFloat("fit_chi2", row, (float) track.get_fit_chi2());
-				bank.setInt("fit_ndf", row, track.get_fit_ndf());
-			}
 
 			// track projection on ATOF surface S1
 			Stepper stepper_s1 = track.get_ATOF_S1_stepper();
