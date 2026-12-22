@@ -78,6 +78,8 @@ public class ATOFEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
+        if (getFatal()) return false; // recon-util does not check it
+
         if (!event.hasBank("RUN::config")) {
             return true;
         }
@@ -145,11 +147,7 @@ public class ATOFEngine extends ReconstructionEngine {
         AlertTOFFactory factory = new AlertTOFFactory();
         DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
         this.ATOF = factory.createDetectorCLAS(cp);
-        atofStatusTable = statusApply
-                ? org.jlab.service.ahdc.AHDCEngine.loadOptionalStatusTable("/calibration/alert/atof/status", 4,
-                        run, org.jlab.service.ahdc.AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"))
-                : null;
-        org.jlab.service.ahdc.AHDCEngine.logStatusTable("ATOF", statusApply, atofStatusTable, run);
+        atofStatusTable = org.jlab.service.ahdc.AHDCEngine.statusTable(this, "ATOF", "/calibration/alert/atof/status", 4, statusApply, run);
     }
 
     @Override

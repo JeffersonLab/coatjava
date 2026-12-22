@@ -91,6 +91,7 @@ public class KalmanFilter {
 			for (Track track : tracks) {
 			  try {
 			    track.set_kfFailed(false);
+			    track.clearATOFProjection(); // of an earlier fit of this track
 			    /// Initialize state vector
 			    double x0  = beamX;
 			    double y0  = beamY;

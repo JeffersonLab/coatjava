@@ -1,9 +1,17 @@
 package org.jlab.service.alert;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import org.jlab.analysis.physics.TestEvent;
 import org.jlab.detector.base.DetectorType;
@@ -18,6 +26,7 @@ import org.jlab.rec.ahdc.Hit.HitReader;
 import org.jlab.service.ahdc.AHDCEngine;
 import org.jlab.utils.groups.IndexedTable;
 import org.junit.AfterClass;
+import org.junit.Assume;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -203,5 +212,61 @@ public class AlertStatusMapTest {
         assertFalse(AHDCEngine.useStatusTable(engineWithKey(null)));
         assertFalse(AHDCEngine.useStatusTable(engineWithKey("false")));
         assertTrue(AHDCEngine.useStatusTable(engineWithKey("true")));
+    }
+
+    /** Log levels of a statusTable call with masking requested on the sqlite CCDB file {@code db}; the table must come back null. */
+    private static List<Level> statusLevels(File db, AHDCEngine engine) {
+        String clas12Dir = System.getProperty("CLAS12DIR"), ccdb = System.getProperty("CCDB_DATABASE");
+        Logger logger = Logger.getLogger(AHDCEngine.class.getName());
+        Level level = logger.getLevel();
+        List<Level> levels = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override public void publish(LogRecord r) { if (r.getMessage().startsWith("AHDC channel status")) levels.add(r.getLevel()); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        try {
+            System.setProperty("CLAS12DIR", db.getParent());
+            System.setProperty("CCDB_DATABASE", db.getName());
+            logger.setLevel(Level.ALL);
+            logger.addHandler(handler);
+            assertNull(AHDCEngine.statusTable(engine, "AHDC", "/calibration/alert/ahdc/status", 3, true, 11));
+        } finally {
+            logger.removeHandler(handler);
+            logger.setLevel(level);
+            if (clas12Dir == null) System.clearProperty("CLAS12DIR"); else System.setProperty("CLAS12DIR", clas12Dir);
+            if (ccdb == null) System.clearProperty("CCDB_DATABASE"); else System.setProperty("CCDB_DATABASE", ccdb);
+        }
+        return levels;
+    }
+
+    /** With masking requested an absent table warns and goes on; a database that cannot be read stops the engine. */
+    @Test
+    public void unreadableStatusTableIsNotTakenForAnAbsentOne() throws Exception {
+        Assume.assumeTrue(System.getenv("CCDB_CONNECTION") == null && System.getenv("CCDB_DATABASE") == null);
+        File dir = Files.createTempDirectory("ccdb").toFile();
+        File empty = new File(dir, "empty.sqlite"), broken = new File(dir, "broken.sqlite");
+        try {
+            try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + empty); Statement s = c.createStatement()) {
+                s.execute("CREATE TABLE directories (id, parentId, name, created, modified, comment)");
+                s.execute("CREATE TABLE variations (id, parentId, name)");
+                s.execute("CREATE TABLE assignments (id, modified, created, runRangeId, variationId, constantSetId)");
+                s.execute("CREATE TABLE runRanges (id, runMin, runMax)");
+                s.execute("CREATE TABLE constantSets (id, vault, constantTypeId)");
+                s.execute("CREATE TABLE typeTables (id, name, directoryId, nRows, nColumns, comment)");
+                s.execute("CREATE TABLE columns (id, name, columnType, typeId, `order`)");
+            }
+            Files.writeString(broken.toPath(), "this is not a database, so every query of it fails");
+            AHDCEngine engine = engineWithKey("true");
+            assertEquals(List.of(Level.WARNING), statusLevels(empty, engine));
+            assertFalse(engine.getFatal());
+            assertEquals(List.of(Level.SEVERE), statusLevels(broken, engine));
+            assertTrue(engine.getFatal());
+            assertFalse(engine.processDataEventUser(emptyEvent()));
+        } finally {
+            empty.delete();
+            broken.delete();
+            dir.delete();
+        }
     }
 }

@@ -205,6 +205,14 @@ public class Track {
 	int ATOF_region = 0; // is n if the trach reaches Sn, 0 otherwise (i.e does not reach S1)
 
 	// Projection of the Track on the ATOF surfaces
+	/** Forgets the projection on the ATOF surfaces, so that a fit does not keep the one of an earlier fit. */
+	public void clearATOFProjection() {
+		ATOF_S1_stepper = null;
+		ATOF_S2_stepper = null;
+		ATOF_S3_stepper = null;
+		ATOF_region = 0;
+	}
+
 	public void set_ATOF_S1_stepper(Stepper _stepper) {this.ATOF_S1_stepper = _stepper;}
 	public void set_ATOF_S2_stepper(Stepper _stepper) {this.ATOF_S2_stepper = _stepper;}
 	public void set_ATOF_S3_stepper(Stepper _stepper) {this.ATOF_S3_stepper = _stepper;}
