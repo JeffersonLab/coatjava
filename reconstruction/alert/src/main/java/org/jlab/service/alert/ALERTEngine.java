@@ -10,6 +10,7 @@ import java.util.Iterator;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.jlab.clas.reco.ReconstructionEngine;
 import org.jlab.clas.swimtools.Swim;
@@ -83,12 +84,18 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  *     ALERT:
  *       Mode: "AI_GNN"   # track-finding strategy; see TrackFindingMode
  *                        # (AI_MLP | CV_Distance | CV_Hough | AI_GNN)
+ *       kfWithoutAtof: "false"   # run the Kalman filter also for events without the bank ATOF::tdc
  * }</pre>
  *
  * The master key {@code hcTier1: "true"} (global section of the YAML, see {@link AlertTier1}; off by default) turns on the
  * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
  * /geometry/beam/position), the ATOF wedge selected nearest in time to the predicted flight time,
  * the hit cleaning in units of the hit error, and guards for events without ATOF::hits. With the key off the output is unchanged.
+ *
+ * With {@code kfWithoutAtof: "true"} an event without the bank ATOF::tdc also goes on to the Kalman filter, with the AHDC hits alone.
+ * It is then written like every other fitted event: AHDC::hits keeps only the hits on tracks, and the ATOF projection banks are filled.
+ * By default (off) such an event stops after track finding and gets no AHDC::kftrack. The key accepts only "true" or "false"; any other
+ * value stops the engine.
  *
  * @author  Whit Armstrong
  * @author  Noemie Pilleux
@@ -185,6 +192,30 @@ public class ALERTEngine extends ReconstructionEngine {
         }
     }
 
+    /** run the Kalman filter also for events without ATOF::tdc (YAML kfWithoutAtof). */
+    private boolean kfWithoutAtof = false;
+
+    /**
+     * Read the kfWithoutAtof YAML key.
+     * @return false if it holds anything other than "true" or "false"
+     */
+    boolean readKfConfig(Function<String, String> config) {
+        Boolean noAtof = readSwitch(config, "kfWithoutAtof", false);
+        if (noAtof == null) return false;
+        kfWithoutAtof = noAtof;
+        return true;
+    }
+
+    /** Parse a "true"/"false" YAML switch; absent keeps the default, anything else is an error. */
+    private static Boolean readSwitch(Function<String, String> config, String key, boolean def) {
+        String v = config.apply(key);
+        if (v == null) return def;
+        if ("true".equals(v)) return Boolean.TRUE;
+        if ("false".equals(v)) return Boolean.FALSE;
+        LOGGER.severe("Invalid option parsed for ALERT " + key + ": " + v);
+        return null;
+    }
+
     public void setB(double B) {
         this.b = B;
     }
@@ -217,6 +248,10 @@ public class ALERTEngine extends ReconstructionEngine {
     public boolean init() {
         tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
 
+        if (!readKfConfig(this::getEngineConfigString)) {
+            setFatal(); // the framework ignores the return value of init()
+            return false;
+        }
 
         rbc = new RecoBankWriter();
 
@@ -267,7 +302,7 @@ public class ALERTEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
-        if (!AlertTier1.agrees(this, tier1)) return false;
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
 
         if (!event.hasBank("AHDC::adc"))
             return false;
@@ -403,11 +438,9 @@ public class ALERTEngine extends ReconstructionEngine {
         }
         // ===========================================================================
 
-        // ATOF-dependent processing follows. Bail out for events without ATOF::tdc
-        // so the AHDC track-finding output above stands on its own (matches the
-        // pre-refactor flow where AHDCEngine ran independently of ATOF presence).
-        if (!event.hasBank("ATOF::tdc"))
-            return false;
+        // Projection, ATOF matching and the fits follow. Events without ATOF::tdc stop here, with the
+        // track-finding output above, unless kfWithoutAtof is on: they then go on without ATOF hits.
+        if (!kfWithoutAtof && !event.hasBank("ATOF::tdc")) return false;
 
         //Do we need to read the event vx,vy,vz?
         //If not, this part can be moved in the initialization of the engine.
