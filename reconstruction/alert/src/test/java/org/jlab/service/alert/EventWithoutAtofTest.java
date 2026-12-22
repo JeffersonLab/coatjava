@@ -2,16 +2,12 @@ package org.jlab.service.alert;
 
 import static org.junit.Assert.*;
 
-import cnuphys.magfield.CompositeField;
-import cnuphys.magfield.MagneticFields;
-import cnuphys.magfield.RotatedCompositeField;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.jlab.analysis.physics.TestEvent;
-import org.jlab.clas.swimtools.Swimmer;
 import org.jlab.detector.base.DetectorType;
 import org.jlab.detector.calib.utils.ConstantsManager;
 import org.jlab.geom.base.ConstantProvider;
@@ -30,7 +26,6 @@ import org.jlab.rec.alert.banks.RecoBankWriter;
 import org.jlab.utils.groups.IndexedTable;
 import org.junit.After;
 import org.junit.AfterClass;
-import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -61,25 +56,15 @@ public class EventWithoutAtofTest {
         if (previousClas12Dir == null) System.clearProperty("CLAS12DIR");
     }
 
-    /** No field maps in unit tests: the projection to the ATOF then sees no field, the Kalman filter has its own. */
-    @Before
-    public void emptyField() throws ReflectiveOperationException {
-        set(MagneticFields.getInstance(), "_compositeField", new CompositeField());
-        set(MagneticFields.getInstance(), "_rotatedCompositeField", new RotatedCompositeField());
-    }
-
     @After
-    public void restore() throws ReflectiveOperationException {
+    public void restoreTier1() {
         AlertTier1.set(false);
-        set(MagneticFields.getInstance(), "_compositeField", null);
-        set(MagneticFields.getInstance(), "_rotatedCompositeField", null);
-        Swimmer.put(Thread.currentThread(), null);
     }
 
-    private static void set(Object target, String field, Object value) throws ReflectiveOperationException {
-        var f = (target instanceof ALERTEngine ? ALERTEngine.class : target.getClass()).getDeclaredField(field);
+    private static void set(ALERTEngine engine, String field, Object value) throws ReflectiveOperationException {
+        var f = ALERTEngine.class.getDeclaredField(field);
         f.setAccessible(true);
-        f.set(target, value);
+        f.set(engine, value);
     }
 
     /** An engine without init(), which needs the CCDB and the networks: unit gains, and a finder that puts all hits on one track. */
@@ -96,6 +81,7 @@ public class EventWithoutAtofTest {
         };
         ALERTEngine engine = new ALERTEngine() {
             @Override public ConstantsManager getConstantsManager() { return constants; }
+            @Override double field(double x, double y, double z) { return 5; }
         };
         Map<String, String> config = new HashMap<>();
         if (kfWithoutAtof != null) config.put("kfWithoutAtof", kfWithoutAtof);
