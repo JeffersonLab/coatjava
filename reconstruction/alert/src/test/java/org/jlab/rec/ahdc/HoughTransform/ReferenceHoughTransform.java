@@ -1,6 +1,5 @@
 package org.jlab.rec.ahdc.HoughTransform;
 
-import org.jlab.rec.alert.AlertTier1;
 import org.jlab.rec.ahdc.AHDCCluster.AHDCCluster;
 import Jama.Matrix;
 import org.jlab.rec.alert.Track.TrackCandidate;
@@ -51,10 +50,7 @@ class ReferenceHoughTransform {
                         for(int jj = -1; jj<2; jj++){
                             int row = delete_i_max.get(i) + ii;
                             int column = delete_j_max.get(i) + jj;
-                            // Edge-bin maxima previously attempted to clear row/column -1,
-                            // causing CV_Hough reconstruction to abort for that event.
-                            // C has matrix_size + 1 rows/columns, indexed 0 through matrix_size.
-                            if (!AlertTier1.on() || row >= 0 && row <= matrix_size && column >= 0 && column <= matrix_size) {
+                            if (row >= 0 && row <= matrix_size && column >= 0 && column <= matrix_size) {
                                 C.set(row, column, 0);
                             }
                         }
