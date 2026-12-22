@@ -144,6 +144,14 @@ public class RecoBankWriterTest {
         ArrayList<Track> l = new ArrayList<>();
         l.add(failedKfTrack(3));
         l.add(t);
+        ArrayList<Hit> two = new ArrayList<>();
+        two.add(new Hit(20, 1, 1, 2, 1.0, 100.0, 50.0));
+        two.add(new Hit(21, 1, 1, 3, 1.0, 100.0, 50.0));
+        Track u = new Track(new TrackCandidate(two));
+        u.set_trackId(6);
+        u.setPositionAndMomentumVec(new double[]{0.5, -0.3, 12.0, 90.0, 120.0, 60.0});
+        u.set_fit_chi2(2.5);
+        l.add(u);
         DataEvent ev = emptyEvent();
         DataBank kf = new RecoBankWriter().fillAHDCKFTrackBank(ev, l);
         DataBank[] b = new RecoBankWriter().fillKFFitBanks(ev, l);
@@ -153,11 +161,19 @@ public class RecoBankWriterTest {
         assertEquals(4, b[0].getInt("trackid", 0));
         assertEquals(7.5f, b[0].getFloat("chi2", 0), 0);
         assertEquals(5, b[0].getInt("ndf", 0));
-        assertEquals(1, b[1].rows());
+        for (int i = 0; i < 2; i++) assertEquals(kf.getInt("trackid", i), b[0].getInt("trackid", i));
+        assertEquals(2.5f, b[0].getFloat("chi2", 1), 0);
+        assertEquals(3, b[1].rows());
+        for (int i = 1; i < 3; i++) {
+            assertEquals(19 + i, b[1].getShort("id", i));
+            assertEquals(6, b[1].getInt("trackid", i));
+            assertEquals(1f, b[1].getFloat("weight", i), 0);
+        }
         assertEquals(12, b[1].getShort("id", 0));
         assertEquals(4, b[1].getInt("trackid", 0));
         assertEquals(0.75f, b[1].getFloat("weight", 0), 0);
-        l.remove(1);
+        l.remove(t);
+        l.remove(u);
         assertEquals(0, new RecoBankWriter().fillKFFitBanks(ev, l).length);
     }
 
