@@ -33,18 +33,11 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
             rms = Math.sqrt(rms / (PED_BIN2 - PED_BIN1) - baseline * baseline);
         }
         
-        boolean belowThreshold = false;
         List<Peak> hits = new ArrayList<>(3);
-
+        
         for (int crossBin = PED_BIN2+1; crossBin<pulse.length; crossBin++) {
             
-            // mark that we went below theshold:
-            if (pulse[crossBin] <= ped+tet) belowThreshold = true;
-            
-            // we went below and above theshold again:
-            else if (belowThreshold) {
-                
-                belowThreshold = false;
+            if (pulse[crossBin] > ped+tet) {
                 
                 // find the maximum:
                 for (int maxBin = crossBin; maxBin<pulse.length; maxBin++) {
@@ -54,6 +47,8 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
                         Peak f = new Peak();
                         hits.add(f);
                         f.ped = ped;
+                        f.rms = rms;
+                        f.baseline = baseline;
                         f.t0 = f.thresholdCrossing = f.tcoarse = crossBin;
                         f.pulsePeakPosition = maxBin-1;
                         f.pulsePeakValue = pulse[maxBin-1];
@@ -86,10 +81,8 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
                             }
                         }
                         
-                        // add the new hit we just made:
-                        
                         // move search bin forward:
-                        crossBin = f.pulsePeakPosition + 1;
+                        crossBin += nsa;
                         break;
                     }
                 }

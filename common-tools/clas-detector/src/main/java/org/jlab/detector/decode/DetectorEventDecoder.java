@@ -31,7 +31,7 @@ public class DetectorEventDecoder {
     private final HashMap<DetectorType,String> transTableNames = new HashMap<>();
     private final HashMap<DetectorType,String> fitterTableNames = new HashMap<>();
 
-    private final ExtendedFADCMultiFitter extendedFitter = new ExtendedFADCMultiFitter();
+    private final IFADCFitter fadcFitter = new ExtendedFADCMultiFitter();
     private final MVTFitter mvtFitter = new MVTFitter();
     
     private HashMap<DetectorType,IndexedTable> fitterTables = new HashMap<>();
@@ -258,7 +258,7 @@ public class DetectorEventDecoder {
             ADCData adc = data.getADCData(i);
             if(adc.getPulseSize()>0){
                 try {
-                    Peak[] hits = extendedFitter.fit(nsa, nsb, tet, ped, adc.getPulseArray());
+                    Peak[] hits = fadcFitter.fit(nsa, nsb, tet, ped, adc.getPulseArray());
                     if (hits.length > 0) {
                         adc.setIntegral(hits[0].adc + hits[0].ped*(nsa+nsb));
                         adc.setHeight((short) hits[0].pulsePeakValue);
