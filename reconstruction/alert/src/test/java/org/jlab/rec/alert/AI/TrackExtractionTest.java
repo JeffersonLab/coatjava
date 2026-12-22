@@ -18,7 +18,7 @@ import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-public class StageBFinderTest {
+public class TrackExtractionTest {
 
     // The finder behaviour under test is the tier-1 one.
     @BeforeClass
