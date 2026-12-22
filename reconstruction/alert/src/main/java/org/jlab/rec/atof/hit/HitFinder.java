@@ -72,6 +72,17 @@ public class HitFinder {
                          IndexedTable atofTimeOffsetsTable,
                          IndexedTable atofEffectiveVelocityTable,
                          int Run) {
+        findHits(event, atof, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, null);
+    }
+
+    /**
+     * As above, with an optional ATOF channel status table (null = no status masking).
+     * Channels with non-zero status are skipped before hit construction.
+     */
+    public void findHits(DataEvent event, Detector atof, Float startTime,
+                         IndexedTable atofTimeOffsetsTable,
+                         IndexedTable atofEffectiveVelocityTable,
+                         int Run, IndexedTable atofStatusTable) {
         //For each event a list of bar hits and a list of wedge hits are filled
         this.barHits.clear();
         this.wedgeHits.clear();
@@ -93,6 +104,13 @@ public class HitFinder {
             int layer = bank.getInt("layer", i);
             int component = bank.getInt("component", i);
             int order = bank.getInt("order", i);
+            if (atofStatusTable != null && atofStatusTable.hasEntry(sector, layer, component, order)) {
+                int status = atofStatusTable.getIntValue("status", sector, layer, component, order);
+                // non-zero status = do not use (CLAS12 status scheme, e.g. FTCAL/FTHODO: 1 noisy, 3 dead, 5 other issue)
+                if (status != 0) {
+                    continue;
+                }
+            }
             int tdc = bank.getInt("TDC", i);
             int tot = bank.getInt("ToT", i);
 

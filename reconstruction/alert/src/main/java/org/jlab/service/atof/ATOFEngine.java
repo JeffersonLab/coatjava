@@ -60,9 +60,13 @@ public class ATOFEngine extends ReconstructionEngine {
     private IndexedTable atofTimeWalkTable;
     private IndexedTable atofAttenuationLengthTable;
     private IndexedTable atofTimeOffsetsTable;
+    private volatile IndexedTable atofStatusTable;
+    private boolean statusApply = false;
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
+
+        if (getFatal()) return false; // recon-util does not check it
 
         if (!event.hasBank("RUN::config")) {
             return true;
@@ -98,7 +102,7 @@ public class ATOFEngine extends ReconstructionEngine {
 
         //Hit finder init
         HitFinder hitfinder = new HitFinder();
-        hitfinder.findHits(event, ATOF, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run);
+        hitfinder.findHits(event, ATOF, startTime, atofTimeOffsetsTable, atofEffectiveVelocityTable, Run, atofStatusTable);
         ArrayList<ATOFHit> WedgeHits = hitfinder.getWedgeHits();
         ArrayList<BarHit> BarHits = hitfinder.getBarHits();
         //Exit if hit lists are empty
@@ -123,6 +127,7 @@ public class ATOFEngine extends ReconstructionEngine {
         AlertTOFFactory factory = new AlertTOFFactory();
         DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
         this.ATOF = factory.createDetectorCLAS(cp);
+        atofStatusTable = org.jlab.service.ahdc.AHDCEngine.statusTable(this, "ATOF", "/calibration/alert/atof/status", 4, statusApply, run);
     }
 
     @Override
@@ -137,6 +142,7 @@ public class ATOFEngine extends ReconstructionEngine {
         requireConstants(tableMap);
         this.getConstantsManager().setVariation("default");
         this.registerOutputBank("ATOF::hits", "ATOF::clusters");
+        statusApply = org.jlab.service.ahdc.AHDCEngine.useStatusTable(this);
         String useStartTimeString = "UseStartTime";
         if(this.getEngineConfigString(useStartTimeString)!=null) {
             if ("true".equals(this.getEngineConfigString(useStartTimeString)))
