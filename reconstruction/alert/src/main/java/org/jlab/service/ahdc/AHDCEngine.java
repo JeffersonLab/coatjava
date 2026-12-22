@@ -44,6 +44,8 @@ public class AHDCEngine extends ReconstructionEngine {
     private IndexedTable ahdcTimeOverThresholdTable;
     private volatile IndexedTable ahdcStatusTable;
     private boolean statusApply = false;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
 
     int Run = -1;
 
@@ -107,7 +109,7 @@ public class AHDCEngine extends ReconstructionEngine {
     @Override
     public boolean init() {
 
-        AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
         // the tier-1 switch selects the high-occupancy pulse extraction
         ahdcExtractor = AlertTier1.on() ? new ModeAHDC(true) : new ModeAHDC();
 

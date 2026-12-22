@@ -66,6 +66,14 @@ public class ATOFEngine extends ReconstructionEngine {
     private IndexedTable atofTimeOffsetsTable;
     private volatile IndexedTable atofStatusTable;
     private boolean statusApply = false;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
+    private static volatile boolean startTimeSubtracted = true;
+
+    /** Whether the times of ATOF::hits have REC::Event.startTime subtracted: key UseStartTime of this engine, true by default. */
+    public static boolean isStartTimeSubtracted() {
+        return startTimeSubtracted;
+    }
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
@@ -146,7 +154,7 @@ public class ATOFEngine extends ReconstructionEngine {
 
     @Override
     public boolean init() {
-        AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
         rbc = new RecoBankWriter();
 
         Map<String, Integer> tableMap = new HashMap<>();
@@ -166,6 +174,7 @@ public class ATOFEngine extends ReconstructionEngine {
                 this.useStartTime = false;
             else {LOGGER.severe("Invalid option parsed for ATOF UseStartTime"); return false;}
         }
+        startTimeSubtracted = this.useStartTime;
         return true;
     }
 

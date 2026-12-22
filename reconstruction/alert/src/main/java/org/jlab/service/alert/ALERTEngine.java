@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Iterator;
 
 import java.util.HashMap;
@@ -14,6 +13,7 @@ import java.util.Map;
 
 import org.jlab.clas.reco.ReconstructionEngine;
 import org.jlab.clas.swimtools.Swim;
+import org.jlab.service.atof.ATOFEngine;
 import org.jlab.rec.alert.AlertTier1;
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.utils.groups.IndexedTable;
@@ -113,11 +113,10 @@ public class ALERTEngine extends ReconstructionEngine {
     private AlertTOFDetector ATOF; // ALERT ATOF detector
     private AlertDCDetector AHDC; // ALERT AHDC detector
 
-    /**
-     *  Current run number being processed.
-     *  TODO: why atomic here and nowhere else? 
-     */
-    private final AtomicInteger run = new AtomicInteger(0);
+    /** constants of the run being processed, replaced as a whole; see {@link #runConstants}. */
+    private volatile RunConstants runConstants;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
 
     private double b; //Magnetic field
 
@@ -128,9 +127,6 @@ public class ALERTEngine extends ReconstructionEngine {
     // AHDC track-finding strategy (driven by ALERT.Mode YAML key)
     private TrackFinder trackFinder;
     private final org.jlab.rec.ahdc.Banks.RecoBankWriter ahdcWriter = new org.jlab.rec.ahdc.Banks.RecoBankWriter();
-
-    // AHDC calibration table (refreshed on run change)
-    private IndexedTable ahdcAdcGainsTable;
 
     /** CCDB table of the beam position (cm, column x_offset and y_offset). */
     private static final String BEAM_TABLE = "/geometry/beam/position";
@@ -149,8 +145,45 @@ public class ALERTEngine extends ReconstructionEngine {
     private static final double ATOF_WEDGE_DR_MM = 20;
     private static final double ATOF_WEDGE_DPHI_DEG = 6;
     private static final double ATOF_WEDGE_DZ_MM = 27.7;
-    /** beam position {x, y} [mm] of the run in the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table; replaced as a whole. */
-    private volatile double[] beam = {0.0, 0.0};
+
+    /** Constants of one run; immutable, so an event uses the ones of its own run also when the run changes in another thread. */
+    private static final class RunConstants {
+        final int run;
+        final IndexedTable ahdcGains;
+        /** beam position {x, y} [mm] of the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table. */
+        final double[] beam;
+
+        RunConstants(int run, IndexedTable ahdcGains, double[] beam) {
+            this.run = run;
+            this.ahdcGains = ahdcGains;
+            this.beam = beam;
+        }
+    }
+
+    /** Constants of the run; at a run change one thread reads them and the others wait. */
+    private RunConstants runConstants(int newRun) {
+        RunConstants c = runConstants;
+        if (c != null && c.run == newRun) return c;
+        synchronized (this) {
+            c = runConstants;
+            if (c != null && c.run == newRun) return c;
+            IndexedTable gains = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
+            double[] beam = {0.0, 0.0};
+            if (AlertTier1.on()) {
+                try {
+                    IndexedTable beamTable = this.getConstantsManager().getConstants(newRun, BEAM_TABLE);
+                    // cm to mm
+                    beam = new double[] {10.0 * beamTable.getDoubleValue("x_offset", 0, 0, 0),
+                                         10.0 * beamTable.getDoubleValue("y_offset", 0, 0, 0)};
+                } catch (RuntimeException e) {
+                    LOGGER.warning("beam table missing for run " + newRun + ", AHDC KF beamline point at the origin: " + e);
+                }
+            }
+            c = new RunConstants(newRun, gains, beam);
+            runConstants = c;
+            return c;
+        }
+    }
 
     public void setB(double B) {
         this.b = B;
@@ -182,7 +215,7 @@ public class ALERTEngine extends ReconstructionEngine {
      */
     @Override
     public boolean init() {
-        AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
 
 
         rbc = new RecoBankWriter();
@@ -234,6 +267,8 @@ public class ALERTEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
+        if (!AlertTier1.agrees(this, tier1)) return false;
+
         if (!event.hasBank("AHDC::adc"))
             return false;
 
@@ -248,23 +283,9 @@ public class ALERTEngine extends ReconstructionEngine {
             return true;
         }
 
-        if (run.get() == 0 || (run.get() != 0 && run.get() != newRun)) {
-            run.set(newRun);
-            ahdcAdcGainsTable = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
-            if (AlertTier1.on()) {
-                try {
-                    IndexedTable beamTable = this.getConstantsManager().getConstants(newRun, BEAM_TABLE);
-                    // cm to mm
-                    beam = new double[] {10.0 * beamTable.getDoubleValue("x_offset", 0, 0, 0),
-                                         10.0 * beamTable.getDoubleValue("y_offset", 0, 0, 0)};
-                } catch (RuntimeException e) {
-                    LOGGER.warning("beam table missing for run " + newRun + ", AHDC KF beamline point at the origin: " + e);
-                    beam = new double[] {0.0, 0.0};
-                }
-            }
-        }
-        final double beamX = beam[0];
-        final double beamY = beam[1];
+        final RunConstants constants = runConstants(newRun);
+        final double beamX = constants.beam[0];
+        final double beamY = constants.beam[1];
 
         // ===========================================================================
         // AHDC track-finding pipeline (preclustering, track finder, DOCA, helix fit)
@@ -624,7 +645,7 @@ public class ALERTEngine extends ReconstructionEngine {
                     double time = hitBank.getDouble("time", hit_row);
                     double tot = hitBank.getDouble("timeOverThreshold", hit_row);
                     // use raw adc in the Kalman Filter
-                    double gainCorr = ahdcAdcGainsTable.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
+                    double gainCorr = constants.ahdcGains.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
                     Hit hit = new Hit(id, superlayer, layer, wire, doca, adc/gainCorr, time);
                     hit.setWirePosition(AHDC);
                     hit.setTrackId(trackid);
@@ -726,7 +747,8 @@ public class ALERTEngine extends ReconstructionEngine {
         KF.set_atof_alignement(atof_alignement);
         KF.set_vz_constraint(vz_constraint);
         KF.set_beam(beamX, beamY);
-        KF.set_vertex_flag(IsVertexDefined);
+        // Tier-1: a Forward Tagger electron has no usable vz, so it does not restrict the z range of the seed
+        KF.set_vertex_flag(IsVertexDefined && (!AlertTier1.on() || vz_error2[2] < 1e6));
 
         /// Do a first propagation
         KF.propagation(AHDC_tracks, magfield, IsMC);
@@ -787,7 +809,7 @@ public class ALERTEngine extends ReconstructionEngine {
         // the rows of the predicted wedges the hit with the smallest |t - tpred| is taken if it is inside +-WEDGE_TIME_WINDOW. Without a
         // valid start time there is no ATOF hit.
         if (AlertTier1.on() && bank_ATOFHits != null) {
-            double t0 = wedgeTimeOrigin(event, IsMC);
+            double t0 = wedgeTimeOrigin(event, IsMC, ATOFEngine.isStartTimeSubtracted());
             for (Track track : AHDC_tracks) {
                 track.setATOFHits(new ArrayList<>());
                 org.jlab.rec.ahdc.KalmanFilter.Stepper s2 = track.get_ATOF_S2_stepper();
@@ -944,15 +966,15 @@ public class ALERTEngine extends ReconstructionEngine {
     }
 
     /**
-     * Effective time zero [ns] of the predicted flight time of the wedge selection. ATOF::hits.time already has REC::Event.startTime
-     * subtracted (UseStartTime=true), so the time origin is 0; NaN when
+     * Time zero [ns] of the predicted flight time of the wedge selection, in the time scale of ATOF::hits: 0 when the ATOF engine
+     * has subtracted REC::Event.startTime from the hit times ({@code startSubtracted}), else the start time itself; NaN when
      * REC::Event holds no valid start time. Without REC::Event, simulation takes the vertex time of the first MC particle.
      */
-    public static double wedgeTimeOrigin(DataEvent event, boolean isMc) {
+    public static double wedgeTimeOrigin(DataEvent event, boolean isMc, boolean startSubtracted) {
         if (event.hasBank("REC::Event") && event.getBank("REC::Event").rows() > 0) {
             double st = event.getBank("REC::Event").getFloat("startTime", 0);
             if (!Double.isFinite(st) || st <= 0.0) return Double.NaN;
-            return 0.0;
+            return startSubtracted ? 0.0 : st;
         }
         if (isMc && event.hasBank("MC::Particle") && event.getBank("MC::Particle").rows() > 0) {
             double vt = event.getBank("MC::Particle").getFloat("vt", 0);
