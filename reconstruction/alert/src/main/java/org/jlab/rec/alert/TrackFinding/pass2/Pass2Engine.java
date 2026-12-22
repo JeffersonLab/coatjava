@@ -260,7 +260,8 @@ public final class Pass2Engine {
 
     /**
      * Grid score of one trial helix: number of layers with a hit within tol_grid, and the sum over layers of the best
-     * residual (tol_grid for a layer without one). The beam offset is neglected here (1 mm against tol_grid).
+     * residual (tol_grid for a layer without one). The beam offset is neglected here, which costs tracks when it is not small
+     * against tol_grid.
      */
     private double[] score(Ev E, int[][] byl, double P0, int ki, double vz, double T, double[][] ak) {
         double nlay = 0, sab = 0, tol = cfg.tolGrid;

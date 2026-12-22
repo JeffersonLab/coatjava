@@ -50,9 +50,9 @@ public class SecondPassContextTest {
 
     /**
      * Number of protons found with all eight hits and a curvature within 15 % in the field bz (T, of the field map: along +z when
-     * positive); seed 'S' with an ATOF hit in the event, 'A' without.
+     * positive); the tracks start at y = trackY and the engine gets beamY (mm); seed 'S' with an ATOF hit in the event, 'A' without.
      */
-    private int found(double bz, boolean startSubtracted, char seed) {
+    private int found(double bz, boolean startSubtracted, char seed, double trackY, double beamY) {
         Random random = new Random(1);
         int n = 0;
         for (int toy = 0; toy < TOYS; toy++) {
@@ -65,7 +65,7 @@ public class SecondPassContextTest {
                 double best = 1e9;
                 int wire = 0;
                 for (int g = geo.layoff[l]; g < geo.layoff[l + 1]; g++) {
-                    double d = Math.abs(HelixModel.hhit(u, geo.wo, geo.wu, g, -bz, 0, 0, new double[9], -1, false, new double[5], new double[15], new double[1]));
+                    double d = Math.abs(HelixModel.hhit(u, geo.wo, geo.wu, g, -bz, 0, trackY, new double[9], -1, false, new double[5], new double[15], new double[1]));
                     if (d < best) { best = d; wire = g - geo.layoff[l] + 1; }
                 }
                 Hit h = new Hit(l + 1, GFitEngineAdapter.LAYERS[l] / 10, GFitEngineAdapter.LAYERS[l] % 10, wire, best, 500, 100);
@@ -87,18 +87,18 @@ public class SecondPassContextTest {
             if (seed == 'S') {
                 double[] o = new double[9];
                 double s = 0;
-                do { s += 0.1; HelixModel.pt(u, s, -bz, 0, 0, o); } while (Math.hypot(o[0], o[1]) < R_ATOF);
+                do { s += 0.1; HelixModel.pt(u, s, -bz, 0, trackY, o); } while (Math.hypot(o[0], o[1]) < R_ATOF);
                 DataBank atof = ev.createBank("ATOF::hits", 1);
                 atof.setFloat("time", 0, (float) (3 + (startSubtracted ? 0 : START)));
                 atof.setFloat("x", 0, (float) o[0]);
                 atof.setFloat("y", 0, (float) o[1]);
                 atof.setFloat("z", 0, (float) o[2]);
-                atof.setInt("clusterid", 0, 1);
+                atof.setShort("clusterid", 0, (short) 1);
                 atof.setInt("component", 0, 10);
                 ev.appendBank(atof);
             }
 
-            EventContext ctx = ALERTEngine.secondPassContext(ev, ev.getBank("RUN::config"), false, new double[] {0, 0}, startSubtracted);
+            EventContext ctx = ALERTEngine.secondPassContext(ev, ev.getBank("RUN::config"), false, new double[] {0, beamY}, startSubtracted);
             double[] doca = hits.stream().mapToDouble(Hit::getDoca).toArray();
             boolean[] avail = new boolean[8];
             Arrays.fill(avail, true);
@@ -113,15 +113,24 @@ public class SecondPassContextTest {
     @Test
     public void bothPolarities() {
         for (double bz : new double[] {-5, 5}) for (char seed : new char[] {'S', 'A'}) {
-            int n = found(bz, true, seed);
+            int n = found(bz, true, seed, 0, 0);
             assertTrue("field " + bz + " T, seed " + seed + ": " + n + " of " + TOYS, n > 0.7 * TOYS);
+        }
+    }
+
+    /** The beam position is used with the right sign in both fields: worse when its y is reversed. */
+    @Test
+    public void beamPosition() {
+        for (double bz : new double[] {-5, 5}) {
+            int right = found(bz, true, 'S', 1, 1), wrong = found(bz, true, 'S', 1, -1);
+            assertTrue("field " + bz + " T: " + right + " with the right beam, " + wrong + " with the reversed one", right > wrong + 15);
         }
     }
 
     /** With UseStartTime "false" in the ATOF engine the hit times still contain the start time, and the ATOF seed works as well. */
     @Test
     public void atofTimesWithTheStartTime() {
-        assertEquals(found(-5, true, 'S'), found(-5, false, 'S'));
-        assertTrue(found(-5, false, 'S') > 0);
+        assertEquals(found(-5, true, 'S', 0, 0), found(-5, false, 'S', 0, 0));
+        assertTrue(found(-5, false, 'S', 0, 0) > 0);
     }
 }
