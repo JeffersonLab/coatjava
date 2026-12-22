@@ -128,6 +128,36 @@ public class RecoBankWriterTest {
         }
     }
 
+    /** The columns of the tier-1 fit are filled only with the switch on; residual_LR and chi2 are written the same way with and without. */
+    @Test
+    public void fitColumnsAreFilledOnlyWithTier1() {
+        for (boolean on : new boolean[] {false, true}) {
+            AlertTier1.set(on);
+            try {
+                Hit h = new Hit(1, 1, 1, 1, 1.0, 100.0, 50.0);
+                h.setResidual_LR(-0.3);
+                h.setDafWeights(0.5, 0.25);
+                ArrayList<Hit> hits = new ArrayList<>();
+                hits.add(h);
+                DataBank b = new RecoBankWriter().fillAHDCHitsBank(emptyEvent(), hits);
+                assertEquals(-0.3, b.getDouble("residual_LR", 0), 0);
+                assertEquals(on ? 0.75 : 0, b.getDouble("fit_weight", 0), 0);
+
+                Track t = validKfTrack(1, 1.5);
+                t.set_fit_chi2(7.5);
+                t.set_fit_ndf(5);
+                ArrayList<Track> l = new ArrayList<>();
+                l.add(t);
+                b = new RecoBankWriter().fillAHDCKFTrackBank(emptyEvent(), l);
+                assertEquals(1.5f, b.getFloat("chi2", 0), 0);
+                assertEquals(on ? 7.5f : 0f, b.getFloat("fit_chi2", 0), 0);
+                assertEquals(on ? 5 : 0, b.getInt("fit_ndf", 0));
+            } finally {
+                AlertTier1.set(false);
+            }
+        }
+    }
+
     @Test
     public void kfTrackBankHasNoUnwrittenRow() {
         ArrayList<Track> l = new ArrayList<>();

@@ -66,9 +66,19 @@ public class ATOFEngine extends ReconstructionEngine {
     private IndexedTable atofTimeOffsetsTable;
     private volatile IndexedTable atofStatusTable;
     private boolean statusApply = false;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
+    private static volatile boolean startTimeSubtracted = true;
+
+    /** Whether the times of ATOF::hits have REC::Event.startTime subtracted: key UseStartTime of this engine, true by default. */
+    public static boolean isStartTimeSubtracted() {
+        return startTimeSubtracted;
+    }
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
+
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
 
         if (!event.hasBank("RUN::config")) {
             return true;
@@ -137,16 +147,12 @@ public class ATOFEngine extends ReconstructionEngine {
         AlertTOFFactory factory = new AlertTOFFactory();
         DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
         this.ATOF = factory.createDetectorCLAS(cp);
-        atofStatusTable = statusApply
-                ? org.jlab.service.ahdc.AHDCEngine.loadOptionalStatusTable("/calibration/alert/atof/status", 4,
-                        run, org.jlab.service.ahdc.AHDCEngine.resolveVariation(this), getEngineConfigString("timestamp"))
-                : null;
-        org.jlab.service.ahdc.AHDCEngine.logStatusTable("ATOF", statusApply, atofStatusTable, run);
+        atofStatusTable = org.jlab.service.ahdc.AHDCEngine.statusTable(this, "ATOF", "/calibration/alert/atof/status", 4, statusApply, run);
     }
 
     @Override
     public boolean init() {
-        AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
         rbc = new RecoBankWriter();
 
         Map<String, Integer> tableMap = new HashMap<>();
@@ -166,6 +172,7 @@ public class ATOFEngine extends ReconstructionEngine {
                 this.useStartTime = false;
             else {LOGGER.severe("Invalid option parsed for ATOF UseStartTime"); return false;}
         }
+        startTimeSubtracted = this.useStartTime;
         return true;
     }
 

@@ -3,7 +3,8 @@ package org.jlab.rec.ahdc.GlobalFit;
 /**
  * Closed-form helix in a uniform solenoid field and its closest approach to a wire (point, tangent and curvature, their
  * derivatives with respect to the state, Newton refinement and the hit distance with its Jacobian). State x = (d0 mm, phi0, ln p [GeV], z0 mm, theta);
- * wire g has origin wo[3g..3g+2] and unit direction wu[3g..3g+2]; bz in T, (bx, by) the beam position in mm.
+ * wire g has origin wo[3g..3g+2] and unit direction wu[3g..3g+2]; bz in T, positive when a proton turns
+ * counterclockwise seen from +z, i.e. minus the Bz of the field map (the radius R has the sign of bz); (bx, by) the beam position in mm.
  * Static and allocation free.
  */
 public final class HelixModel {

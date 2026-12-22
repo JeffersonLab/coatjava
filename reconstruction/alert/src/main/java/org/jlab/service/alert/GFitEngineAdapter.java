@@ -32,6 +32,7 @@ import org.jlab.rec.ahdc.GlobalFit.GFitResult;
 import org.jlab.rec.ahdc.GlobalFit.GFitTrack;
 import org.jlab.rec.ahdc.GlobalFit.GFitWorkspace;
 import org.jlab.rec.ahdc.GlobalFit.GlobalTrackFitter;
+import org.jlab.rec.ahdc.GlobalFit.HelixModel;
 import org.jlab.rec.ahdc.GlobalFit.HitRecovery;
 import org.jlab.rec.ahdc.GlobalFit.MaterialStack;
 import org.jlab.rec.ahdc.GlobalFit.Propagator;
@@ -40,6 +41,7 @@ import org.jlab.rec.ahdc.GlobalFit.TrackCost;
 import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.ahdc.Hit.HitReader;
 import org.jlab.rec.alert.Track.Track;
+import org.jlab.service.atof.ATOFEngine;
 import org.jlab.utils.groups.IndexedTable;
 
 /**
@@ -50,11 +52,13 @@ import org.jlab.utils.groups.IndexedTable;
  * Inputs: the hits of a track are its hits after the second Kalman pass, in AHDC::adc row order, with the AHDC::hits doca
  * and time, sigma = the error scale of the configuration times the Kalman-filter error of the row's raw AHDC::adc ADC;
  * the seed is the AHDC::kftrack state, or the AHDC::track helix fit where that is not finite (flag 128); the electron vertex
- * is the first pid-11 row of REC::Particle (none: z prior off, flag 64); the start time is REC::Event startTime (a value
+ * is the first pid-11 row of REC::Particle (none, or one in the Forward Tagger, whose vz is not measured: z prior off, flag 64); the start time is REC::Event startTime (a value
  * &le; 0 counts as none); the ATOF rows are ATOF::hits with their bank times. The recovery pool is every AHDC::adc row on
- * no track, converted with the CCDB time offsets and {@link HitReader#timeToDistance}.
+ * no track and not masked by the channel status, converted with {@link HitReader#calibratedTime} and {@link HitReader#timeToDistance}.
+ * The fit is for protons only, with the energy loss of a hydrogen gas target.
  * <p>
- * Per run: field grid sampled from the solenoid map as MAGFIELDS configured it, wire geometry from the engine's detector,
+ * Per run: field grid sampled from the solenoid map as MAGFIELDS configured it, at the position of the AHDC in the map, and the
+ * magnitude and sign of the helix-model field from it, wire geometry from the engine's detector,
  * beam position and ATOF tables from CCDB. The tables come through a {@link CcdbConstants.TableSource}. The beam position (and,
  * with recovery, the AHDC time tables) are in the official CCDB and are required by the engine through
  * {@code requireConstants} ({@link #officialTables()}). The two ATOF tables and the ALERT beam offset ({@link #NEW_TABLES}) do not exist in the official
@@ -63,7 +67,7 @@ import org.jlab.utils.groups.IndexedTable;
  * {@link CcdbConstants} for the values used then.
  * The fit runs either way; a missing beam table skips it for the run (no AHDC::gtrack bank), logged once.
  */
-final class GFitEngineAdapter {
+class GFitEngineAdapter {
 
     static final Logger LOGGER = Logger.getLogger(GFitEngineAdapter.class.getName());
 
@@ -71,6 +75,8 @@ final class GFitEngineAdapter {
     static final int[] LAYERS = {11, 21, 22, 31, 32, 41, 42, 51};
     static final String T0_TABLE = "/calibration/alert/ahdc/time_offsets", T2D_TABLE = "/calibration/alert/ahdc/time_to_distance_wire";
     static final int FLAG_NO_ELECTRON = 64, FLAG_HELIX_SEED = 128;
+    /** the run has no gfit_position parameters: fit without the ATOF term. */
+    static final int FLAG_NO_ATOF_TERM = 8192;
     /** gfitMinHits: AHDC::gtrack row of a track with fewer fit hits than the minimum, not fitted: status 5 with the Kalman-filter state, flag 4096. */
     static final int STATUS_KF_ONLY = 5, FLAG_KF_ONLY = 4096;
     /** mean raw ATOF wedges per event below which the automatic regime selects the low-rate fit configuration. */
@@ -93,15 +99,14 @@ final class GFitEngineAdapter {
 
     /**
      * @param recovery            run the hit recovery after the fit
-     * @param atofTimeHasStartSub ATOF::hits time already has the REC::Event startTime subtracted (only with the Tier-1 key)
      * @param regime              rate regime of the fit (only with the Tier-1 key; AUTO picks low or high by the wedge occupancy of the run)
      * @param minHits             minimum fit hits of a track, 0 = off
      * @param wallUm              target wall override [um], NaN = the default wall of the fit
      */
-    GFitEngineAdapter(boolean recovery, boolean atofTimeHasStartSub, GFitConfig.Regime regime, int minHits, double wallUm) {
+    GFitEngineAdapter(boolean recovery, GFitConfig.Regime regime, int minHits, double wallUm) {
         this.regime = regime;
         this.minHits = minHits;
-        GFitConfig c = config(atofTimeHasStartSub, regime);
+        GFitConfig c = config(regime);
         this.wallUm = wallUm;
         this.cfg = Double.isNaN(wallUm) ? c : c.withWallUm(wallUm);
         this.recovery = recovery;
@@ -111,13 +116,11 @@ final class GFitEngineAdapter {
     GFitConfig fitConfig() { return cfg; }
 
     /**
-     * the fit configuration of the engine's switches, built here only (the per-run beam is added in {@link Fits}).
+     * the fit configuration of the engine's switches, built here only (the beam and the field of the run are added in {@link Fits}).
      * With the Tier-1 key on it is the high-rate (or, for AUTO, the high-rate then low-rate) configuration; with the key off it is the stock fit.
      */
-    static GFitConfig config(boolean atofTimeHasStartSub, GFitConfig.Regime regime) {
-        boolean tier1 = AlertTier1.on();
-        GFitConfig c = tier1 ? GFitConfig.forRegime(regime) : GFitConfig.stockDefault();
-        return c.withAtofTimeHasStartSub(tier1 && atofTimeHasStartSub);
+    static GFitConfig config(GFitConfig.Regime regime) {
+        return AlertTier1.on() ? GFitConfig.forRegime(regime) : GFitConfig.stockDefault();
     }
 
     /** the tables of the fit that are not in the official CCDB: the ATOF position parameters, the bar z recalibration and the ALERT beam offset. */
@@ -163,7 +166,7 @@ final class GFitEngineAdapter {
         final HitRecovery[] rec = new HitRecovery[2];
 
         Fits(GFitConfig base, double[] beam, Propagator prop, CellGeometry geo, AtofPositionTable table, boolean recovery) {
-            this.cfg = base.withBeam(beam[0], beam[1]);
+            this.cfg = base.withBeam(beam[0], beam[1]).withBz(helixField(prop.field()));
             this.geo = geo;
             this.table = table;
             this.prop = prop;
@@ -205,6 +208,11 @@ final class GFitEngineAdapter {
     static final class RunContext {
         final int run;
         final AlertDCDetector det;
+        final boolean mc;
+        /** AHDC position [mm] in the lab, lab z = AHDC z + vzShift. */
+        final double vzShift;
+        /** the run has the ATOF position parameters. */
+        final boolean atofTerm;
         /** missing CCDB tables; the fit is skipped when not empty. */
         final List<String> missing;
         final Fits fits, fitsLow;
@@ -212,16 +220,17 @@ final class GFitEngineAdapter {
         final double wedgesThresh;
         final AtomicLong autoEvents = new AtomicLong(), autoWedges = new AtomicLong();
 
-        RunContext(int run, AlertDCDetector det, List<String> missing, Fits fits, Fits fitsLow, IndexedTable t0, IndexedTable t2d,
+        RunContext(int run, AlertDCDetector det, boolean mc, double vzShift, boolean atofTerm, List<String> missing, Fits fits, Fits fitsLow, IndexedTable t0, IndexedTable t2d,
                 double wedgesThresh) {
-            this.run = run; this.det = det; this.missing = missing; this.fits = fits; this.fitsLow = fitsLow;
+            this.run = run; this.det = det; this.mc = mc; this.vzShift = vzShift; this.atofTerm = atofTerm; this.missing = missing; this.fits = fits; this.fitsLow = fitsLow;
             this.t0 = t0; this.t2d = t2d; this.wedgesThresh = wedgesThresh;
         }
 
         /**
          * AUTO regime: the low-rate fit while the running mean of ATOF wedge hits per event is below {@code wedgesThresh};
          * otherwise the high-rate fit. The mean counts the events of this run that had tracks and were processed so far
-         * (this one included; events without tracks never get here), so the choice depends on the processing order.
+         * (this one included; events without tracks never get here), so for the first events of a file the choice
+         * depends on the processing order, and with several threads it can differ between two runs of the same file.
          */
         Fits selectFits(DataEvent event) {
             if (fitsLow == null) return fits;
@@ -236,27 +245,28 @@ final class GFitEngineAdapter {
         }
     }
 
-    private RunContext context(int run, AlertDCDetector det, CcdbConstants.TableSource src) {
+    private RunContext context(int run, AlertDCDetector det, boolean mc, double vzShift, CcdbConstants.TableSource src) {
         RunContext c = ctx;
-        if (c != null && c.run == run && c.det == det) return c;
+        if (c != null && c.run == run && c.det == det && c.mc == mc) return c;
         synchronized (this) {
             c = ctx;
-            if (c != null && c.run == run && c.det == det) return c;
+            if (c != null && c.run == run && c.det == det && c.mc == mc) return c;
             List<String> missing = new ArrayList<>();
             for (String name : requiredTables().keySet()) if (src.table(run, name) == null) missing.add(name);
             Fits fits = null, fitsLow = null;
+            boolean atofTerm = false;
             IndexedTable t0 = null, t2d = null;
             if (missing.isEmpty()) {
                 CcdbConstants consts = new CcdbConstants(src);
                 AtofPositionTable tab = consts.atofPosition(run);
-                double[] beam = consts.beamXY(run);
+                atofTerm = consts.hasAtofPosition(run);
+                double[] beam = consts.beamXY(run, mc);
                 CellGeometry geo = geometry(det);
-                FieldGrid field = fieldFromSwim(new Swim());
+                FieldGrid field = field(vzShift);
                 Propagator prop = new Propagator(field, MaterialStack.standard(cfg.wallUm()), beam[0], beam[1]);
                 fits = new Fits(cfg, beam, prop, geo, tab, recovery);
                 if (AlertTier1.on() && regime == GFitConfig.Regime.AUTO) {
-                    GFitConfig lowCfg = GFitConfig.forRegime(GFitConfig.Regime.LOW)
-                            .withAtofTimeHasStartSub(cfg.atofTimeHasStartSub());
+                    GFitConfig lowCfg = GFitConfig.forRegime(GFitConfig.Regime.LOW);
                     if (!Double.isNaN(wallUm)) lowCfg = lowCfg.withWallUm(wallUm);
                     fitsLow = new Fits(lowCfg, beam, prop, geo, tab, recovery);
                 }
@@ -268,14 +278,22 @@ final class GFitEngineAdapter {
                 LOGGER.severe("ALERT global fit skipped for run " + run + " (no AHDC::gtrack): CCDB table(s) missing: "
                         + String.join(", ", missing));
             }
-            c = new RunContext(run, det, missing, fits, fitsLow, t0, t2d, WEDGES_THRESH);
+            c = new RunContext(run, det, mc, vzShift, atofTerm, missing, fits, fitsLow, t0, t2d, WEDGES_THRESH);
             ctx = c;
             return c;
         }
     }
 
-    /** the solenoid map of MAGFIELDS (its scale and z shift) on the fit grid; z_map = z + zsh with zsh = -10 x shift [cm]. */
-    static FieldGrid fieldFromSwim(Swim swim) {
+    /** field of the fit; replaced in tests, which have no field maps. */
+    FieldGrid field(double vzShift) {
+        return fieldFromSwim(new Swim(), vzShift);
+    }
+
+    /**
+     * the solenoid map of MAGFIELDS (its scale and z shift) on the fit grid, for z in the AHDC frame: z_map = z + zsh with
+     * zsh = vzShift [mm] - 10 x map shift [cm].
+     */
+    static FieldGrid fieldFromSwim(Swim swim, double vzShift) {
         double zsh = -10.0 * Swimmer.get_zShift();
         double[] br = new double[FIELD_NR * FIELD_NZ], bz = new double[FIELD_NR * FIELD_NZ];
         float[] b = new float[3];
@@ -287,7 +305,14 @@ final class GFitEngineAdapter {
                 bz[i * FIELD_NZ + j] = b[2];
             }
         }
-        return FieldGrid.fromArrays(FIELD_STEP, FIELD_STEP, FIELD_ZMIN, zsh, FIELD_NR, FIELD_NZ, br, bz);
+        return FieldGrid.fromArrays(FIELD_STEP, FIELD_STEP, FIELD_ZMIN, zsh + vzShift, FIELD_NR, FIELD_NZ, br, bz);
+    }
+
+    /** field [T] of the helix model: minus the Bz of the map (see {@link HelixModel}) on the axis at the AHDC centre; at least 1 mT, the model needs a curvature. */
+    static double helixField(FieldGrid field) {
+        double[] b = new double[3];
+        field.field(0, 0, 0, b);
+        return Math.abs(b[2]) < 1e-3 ? 1e-3 : -b[2];
     }
 
     /** wire table of the fit from the engine's AHDC geometry: layers in {@link #LAYERS} order, wires 1..n of each layer. */
@@ -319,30 +344,31 @@ final class GFitEngineAdapter {
      * AHDC::kftrack by trackid (a track without a kftrack row has a NaN Kalman-filter state); appends nothing when a table of
      * the run is missing.
      * {@code vzShiftMm} is the Kalman filter's AHDC frame offset of the run [mm] (lab z = AHDC z + vzShiftMm), so both fits
-     * use the same electron vertex constraint.
+     * use the same electron vertex constraint; not used in simulation, which has no such offset. {@code status} is the AHDC channel
+     * status for the recovery pool, null without masking.
      */
     void process(DataEvent event, int run, AlertDCDetector det, CcdbConstants.TableSource src, List<Track> tracks,
-            DataBank kfBank, DataBank trackBank, double vzShiftMm, boolean mc) {
+            DataBank kfBank, DataBank trackBank, double vzShiftMm, boolean mc, IndexedTable status) {
         try {
-            fill(event, run, det, src, tracks, kfBank, trackBank, vzShiftMm, mc);
+            fill(event, run, det, src, tracks, kfBank, trackBank, mc ? 0.0 : vzShiftMm, mc, status);
         } catch (RuntimeException e) {      // the fit must never change the other banks
             if (reported.add(run)) LOGGER.log(Level.SEVERE, "ALERT global fit failed for an event of run " + run + "; no AHDC::gtrack for it", e);
         }
     }
 
     private void fill(DataEvent event, int run, AlertDCDetector det, CcdbConstants.TableSource src, List<Track> tracks,
-            DataBank kfBank, DataBank trackBank, double vzShiftMm, boolean mc) {
-        RunContext c = context(run, det, src);
+            DataBank kfBank, DataBank trackBank, double vzShift, boolean mc, IndexedTable status) {
+        RunContext c = context(run, det, mc, vzShift, src);
         if (!c.missing.isEmpty()) return;
         Row[] rows = new Row[tracks.size()];
         if (!tracks.isEmpty()) {
             Fits activeFits = c.selectFits(event);
             GFitConfig activeCfg = activeFits.cfg;
             double[] el = electron(event);
-            double ze = el == null ? Double.NaN : zElectron(el[0], vzShiftMm, mc);
+            double ze = el == null ? Double.NaN : 10 * el[0] - vzShift; // as the constraint of the Kalman filter
             double start = mc ? 0.0 : startTime(event);
             GFitEvent ev = event(event, ze, start, activeFits.geo);
-            ev.atofTimeHasStartSub = activeCfg.atofTimeHasStartSub() && !mc;
+            ev.atofTimeHasStartSub = ATOFEngine.isStartTimeSubtracted();
             if (AlertTier1.on()) ev.aEnergy = atofEnergy(event);
             GFitTrack[] in = new GFitTrack[tracks.size()];
             int[] flags = new int[tracks.size()];
@@ -352,14 +378,14 @@ final class GFitEngineAdapter {
                 Track t = tracks.get(k);
                 int kr = kfRow(kfBank, t.get_trackId());    // RecoBankWriter drops invalid kftrack rows, so match by trackid
                 double[] seed = seed(kfBank, kr, trackBank, t.get_trackId());
-                flags[k] = (seed[4] != 0 ? FLAG_HELIX_SEED : 0) | (el == null ? FLAG_NO_ELECTRON : 0);
+                flags[k] = (seed[4] != 0 ? FLAG_HELIX_SEED : 0) | (el == null ? FLAG_NO_ELECTRON : 0) | (c.atofTerm ? 0 : FLAG_NO_ATOF_TERM);
                 in[k] = track(t.get_trackId(), t.getHits(), ev, activeFits.geo, activeCfg, seed, inTrack);
                 if (kfOnly != null && in[k].nHits() < minHits) {
                     kfOnly[k] = true;
                     rows[k] = Row.kalman(t.get_trackId(), kfBank, kr, flags[k], in[k].nHits(), activeFits.beam());
                 }
             }
-            if (recovery) pool(ev, inTrack, activeCfg, c.t0, c.t2d);
+            if (recovery) pool(ev, inTrack, activeCfg, c.t0, c.t2d, status, mc);
             fitTracks(activeFits, in, flags, ev, el != null, scratch.get(), rows, kfOnly);
         }
         DataBank bank = event.createBank("AHDC::gtrack", rows.length);
@@ -376,18 +402,16 @@ final class GFitEngineAdapter {
         return e;
     }
 
-    /** vz [cm], px, py, pz of the first pid-11 row of REC::Particle, null when there is none (as the Kalman filter's vertex). */
+    /**
+     * vz [cm], px, py, pz of the first pid-11 row of REC::Particle (as the Kalman filter's vertex); null when there is none or it is in
+     * the Forward Tagger (|status| 1000 to 1999), which does not measure vz.
+     */
     static double[] electron(DataEvent event) {
         if (!event.hasBank("REC::Particle")) return null;
         DataBank b = event.getBank("REC::Particle");
         for (int r = 0; r < b.rows(); r++)
-            if (b.getInt("pid", r) == 11) return new double[] {b.getFloat("vz", r), b.getFloat("px", r), b.getFloat("py", r), b.getFloat("pz", r)};
+            if (b.getInt("pid", r) == 11) return Math.abs(b.getShort("status", r)) / 1000 == 1 ? null : new double[] {b.getFloat("vz", r), b.getFloat("px", r), b.getFloat("py", r), b.getFloat("pz", r)};
         return null;
-    }
-
-    /** electron vertex in the AHDC frame [mm], as the Kalman filter's constraint: 10 vz - vzShiftMm, 10 vz in simulation. */
-    static double zElectron(double vzCm, double vzShiftMm, boolean mc) {
-        return 10 * vzCm - (mc ? 0.0 : vzShiftMm);
     }
 
     /** REC::Event startTime, NaN when absent or not positive. */
@@ -536,15 +560,19 @@ final class GFitEngineAdapter {
     }
 
     /**
-     * Recovery pool of the event: AHDC::adc rows on no track and with a known wire, time = leading edge - t0 - start
-     * through the CCDB time offsets and {@link HitReader#timeToDistance}; empty without a start time.
+     * Recovery pool of the event: AHDC::adc rows on no track, with a known wire and not masked by {@code status} (null: no masking),
+     * with the time and distance of {@link HitReader}; empty without a start time.
      */
-    static void pool(GFitEvent ev, boolean[] inTrack, GFitConfig cfg, IndexedTable t0, IndexedTable t2d) {
+    static void pool(GFitEvent ev, boolean[] inTrack, GFitConfig cfg, IndexedTable t0, IndexedTable t2d, IndexedTable status, boolean mc) {
         boolean[] skip = inTrack.clone();
-        for (int r = 0; r < skip.length; r++) if (ev.eg[r] < 0 || !Double.isFinite(ev.startTime)) skip[r] = true;
+        for (int r = 0; r < skip.length; r++) if (ev.eg[r] < 0 || !Double.isFinite(ev.startTime) || masked(status, LAYERS[ev.rLi[r]], ev.rWire[r] + 1)) skip[r] = true;
         RecoveryPool.fromRawRows(ev, cfg, skip,
-                (li, w) -> t0.getDoubleValue("t0", 1, LAYERS[li], w + 1),
+                (li, w, le) -> HitReader.calibratedTime(le, t0.getDoubleValue("t0", 1, LAYERS[li], w + 1), ev.startTime, mc),
                 (li, w, time) -> HitReader.timeToDistance(1, LAYERS[li], w + 1, time, t2d));
+    }
+
+    private static boolean masked(IndexedTable status, int layer, int comp) {
+        return status != null && status.hasEntry(1, layer, comp) && status.getIntValue("status", 1, layer, comp) != 0;
     }
 
     // ================================================================== fit and rows

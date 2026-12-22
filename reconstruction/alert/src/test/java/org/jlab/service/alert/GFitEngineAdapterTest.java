@@ -172,14 +172,14 @@ public class GFitEngineAdapterTest {
         GFitEvent ev = event(geo, new int[] {11, 21, 22, 12}, new int[] {5, 6, 7, 1}, 30);
         IndexedTable t2d = t2dTable();
         boolean[] in = {true, false, false, false};      // row 0 on a track, rows 1, 2 pruned or never on one, row 3 unknown layer
-        GFitEngineAdapter.pool(ev, in, GFitConfig.stockDefault(), t0Table(200), t2d);
+        GFitEngineAdapter.pool(ev, in, GFitConfig.stockDefault(), t0Table(200), t2d, null, false);
         assertArrayEquals(new int[] {1, 2}, ev.pEv);
         assertArrayEquals(new int[] {ev.eg[1], ev.eg[2]}, ev.pG);
         assertEquals(301 - 200 - 30, ev.pTime[0], 0);
         assertEquals(HitReader.timeToDistance(1, 21, 6, 71.0, t2d), ev.pDoca[0], 0);
         assertEquals(50.0, ev.pTot[1], 0);
         GFitEvent nostart = event(geo, new int[] {11, 21}, new int[] {5, 6}, Double.NaN);
-        GFitEngineAdapter.pool(nostart, new boolean[2], GFitConfig.stockDefault(), t0Table(200), t2d);
+        GFitEngineAdapter.pool(nostart, new boolean[2], GFitConfig.stockDefault(), t0Table(200), t2d, null, false);
         assertEquals(0, nostart.nPool());
     }
 
@@ -312,7 +312,7 @@ public class GFitEngineAdapterTest {
     public void beamIsTheRunBeamPosition() {
         Map<String, IndexedTable> m = new HashMap<>();
         m.put(CcdbConstants.BEAM, beam(0.052, -0.023));
-        double[] b = new CcdbConstants((run, name) -> m.get(name)).beamXY(1);
+        double[] b = new CcdbConstants((run, name) -> m.get(name)).beamXY(1, false);
         assertArrayEquals(new double[] {0.52, -0.23}, b, 1e-12);
         GFitEngineAdapter.Fits f = fits(GFitConfig.stockDefault(), b);
         assertEquals(0.52, f.cfg.beamX(), 1e-12);
@@ -320,22 +320,12 @@ public class GFitEngineAdapterTest {
         assertArrayEquals(b, f.beam(), 0);
     }
 
-    /** the fit's electron vertex is the Kalman filter's constraint 10 vz - vz_shift (ALERTEngine: -67 mm torus > 0, -36 mm otherwise). */
-    @Test
-    public void electronVertexUsesTheKalmanFilterOffset() {
-        double vz = 0.5; // cm
-        assertEquals(10 * vz + 67.0, GFitEngineAdapter.zElectron(vz, -67.0, false), 0);
-        assertEquals(10 * vz + 36.0, GFitEngineAdapter.zElectron(vz, -36.0, false), 0);
-        assertEquals(10 * vz + 57.0, GFitEngineAdapter.zElectron(vz, -57.0, false), 0); // any other offset of the KF
-        assertEquals(10 * vz, GFitEngineAdapter.zElectron(vz, -67.0, true), 0);         // simulation: no offset, as in the KF
-    }
-
     /** a run without the beam table gets no AHDC::gtrack bank, and the event is left alone (the ATOF tables are optional). */
     @Test
     public void missingTableSkipsTheFit() {
-        GFitEngineAdapter adapter = new GFitEngineAdapter(true, true, GFitConfig.Regime.HIGH, 0, Double.NaN);
+        GFitEngineAdapter adapter = new GFitEngineAdapter(true, GFitConfig.Regime.HIGH, 0, Double.NaN);
         DataEvent event = emptyEvent();
-        adapter.process(event, 1, null, (run, name) -> null, new ArrayList<>(), null, null, 0.0, false);
+        adapter.process(event, 1, null, (run, name) -> null, new ArrayList<>(), null, null, 0.0, false, null);
         assertFalse(event.hasBank("AHDC::gtrack"));
     }
 
@@ -344,14 +334,14 @@ public class GFitEngineAdapterTest {
     public void regimeSelection() {
         double[] beam = {-1.05, 0.0};
         GFitEngineAdapter.Fits high = fits(GFitConfig.highRateDefault(), beam), low = fits(GFitConfig.lowRateDefault(), beam);
-        GFitEngineAdapter.RunContext single = new GFitEngineAdapter.RunContext(1, null, Collections.emptyList(), high, null, null, null,
+        GFitEngineAdapter.RunContext single = new GFitEngineAdapter.RunContext(1, null, false, 0.0, true, Collections.emptyList(), high, null, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(high, single.selectFits(emptyEvent()));
 
-        GFitEngineAdapter.RunContext lowRun = new GFitEngineAdapter.RunContext(1, null, Collections.emptyList(), high, low, null, null,
+        GFitEngineAdapter.RunContext lowRun = new GFitEngineAdapter.RunContext(1, null, false, 0.0, true, Collections.emptyList(), high, low, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(low, lowRun.selectFits(atofEvent(9)));
-        GFitEngineAdapter.RunContext highRun = new GFitEngineAdapter.RunContext(2, null, Collections.emptyList(), high, low, null, null,
+        GFitEngineAdapter.RunContext highRun = new GFitEngineAdapter.RunContext(2, null, false, 0.0, true, Collections.emptyList(), high, low, null, null,
             GFitEngineAdapter.WEDGES_THRESH);
         assertSame(high, highRun.selectFits(atofEvent(20)));
     }
@@ -370,18 +360,16 @@ public class GFitEngineAdapterTest {
     public void highRateAndLowRateConfigurations() {
         try {
             AlertTier1.set(true);
-            GFitConfig high = GFitEngineAdapter.config(true, GFitConfig.Regime.HIGH);
+            GFitConfig high = GFitEngineAdapter.config(GFitConfig.Regime.HIGH);
             assertEquals(1.5, high.errScale(), 1e-12);
             assertTrue(high.barTimeFilter());
             assertTrue(high.reattachAfterFit());
-            assertTrue(high.atofTimeHasStartSub());
             // AUTO builds the high-rate configuration; the low-rate one is picked per run by the occupancy
-            assertEquals(1.5, GFitEngineAdapter.config(true, GFitConfig.Regime.AUTO).errScale(), 1e-12);
+            assertEquals(1.5, GFitEngineAdapter.config(GFitConfig.Regime.AUTO).errScale(), 1e-12);
 
-            GFitConfig low = GFitEngineAdapter.config(true, GFitConfig.Regime.LOW);
+            GFitConfig low = GFitEngineAdapter.config(GFitConfig.Regime.LOW);
             assertEquals(2.0, low.errScale(), 1e-12);
             assertFalse(low.reattachAfterFit());
-            assertFalse(GFitEngineAdapter.config(false, GFitConfig.Regime.HIGH).atofTimeHasStartSub());
         } finally {
             AlertTier1.set(false);
         }
@@ -393,14 +381,13 @@ public class GFitEngineAdapterTest {
             AlertTier1.set(false);
             GFitConfig stock = GFitConfig.stockDefault();
             for (GFitConfig c : new GFitConfig[] {
-                    GFitEngineAdapter.config(true, GFitConfig.Regime.HIGH),
-                    GFitEngineAdapter.config(true, GFitConfig.Regime.AUTO)}) {
+                    GFitEngineAdapter.config(GFitConfig.Regime.HIGH),
+                    GFitEngineAdapter.config(GFitConfig.Regime.AUTO)}) {
                 assertEquals(stock.errScale(), c.errScale(), 0);
                 assertFalse(c.atofTaper());
                 assertFalse(c.barTimeFilter());
                 assertFalse(c.barCrosstalkVeto());
                 assertFalse(c.reattachAfterFit());
-                assertFalse(c.atofTimeHasStartSub());
             }
         } finally {
             AlertTier1.set(false);

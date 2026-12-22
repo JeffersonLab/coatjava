@@ -31,7 +31,7 @@ public class GFitRecoveryPoolTest {
 		boolean[] inTrack = new boolean[n];
 		inTrack[0] = true;                      // excluded: in a track
 
-		int k = RecoveryPool.fromRawRows(ev, cfg, inTrack, (li, w) -> 5.0, (li, w, t) -> 100 * li + w + 0.5 * t);
+		int k = RecoveryPool.fromRawRows(ev, cfg, inTrack, (li, w, le) -> le - 5.0 - ev.startTime, (li, w, t) -> 100 * li + w + 0.5 * t);
 		// kept: 1, 2, 3 (t = -10, distance 0), 9, 10, 11 (t = hi, lo, 0); dropped: 0 track, 4 and 5 time, 6 wf, 7 tot, 8 adc
 		assertEquals(6, k);
 		assertEquals(6, ev.nPool());

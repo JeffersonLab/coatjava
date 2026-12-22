@@ -216,12 +216,12 @@ public class AlertStatusMapTest {
         assertTrue(AHDCEngine.useStatusTable(engineWithKey("true")));
     }
 
-    /** Log levels of a loadOptionalStatusTable call on the sqlite CCDB file {@code db}; the table must come back null. */
-    private static List<Level> loadLevels(File db, String table) {
-        return levels(db, AHDCEngine.class, table, () -> AHDCEngine.loadOptionalStatusTable(table, 3, 11, "default", null));
+    /** Log levels of a statusTable call with masking requested on the sqlite CCDB file {@code db}; the table must come back null. */
+    private static List<Level> statusLevels(File db, AHDCEngine engine) {
+        return levels(db, AHDCEngine.class, "AHDC channel status", () -> AHDCEngine.statusTable(engine, "AHDC", "/calibration/alert/ahdc/status", 3, true, 11));
     }
 
-    /** Levels of the messages of class {@code logged} that name {@code table} during {@code load}, which must give null. */
+    /** Levels of the messages of class {@code logged} that contain {@code table} during {@code load}, which must give null. */
     private static List<Level> levels(File db, Class<?> logged, String table, Supplier<IndexedTable> load) {
         String clas12Dir = System.getProperty("CLAS12DIR"), ccdb = System.getProperty("CCDB_DATABASE");
         Logger logger = Logger.getLogger(logged.getName());
@@ -281,18 +281,21 @@ public class AlertStatusMapTest {
         }
     }
 
-    /** An absent optional table is silent; a database that cannot be read gives a WARNING that names the table. */
+    /** With masking requested an absent table warns and goes on; a database that cannot be read stops the engine. */
     @Test
-    public void databaseErrorIsNotReportedAsAbsentTable() throws Exception {
+    public void unreadableStatusTableIsNotTakenForAnAbsentOne() throws Exception {
         Assume.assumeTrue(System.getenv("CCDB_CONNECTION") == null && System.getenv("CCDB_DATABASE") == null);
         File dir = Files.createTempDirectory("ccdb").toFile();
         File empty = new File(dir, "empty.sqlite"), broken = new File(dir, "broken.sqlite");
         try {
             createEmptyCcdb(empty);
             Files.writeString(broken.toPath(), "this is not a database, so every query of it fails");
-            assertEquals(List.of(Level.FINE), loadLevels(empty, "/calibration/alert/atof/gfit_bar_z"));
-            assertEquals(List.of(Level.FINE), loadLevels(empty, "/gfit_bar_z"));
-            assertEquals(List.of(Level.WARNING), loadLevels(broken, "/calibration/alert/atof/gfit_bar_z"));
+            AHDCEngine engine = engineWithKey("true");
+            assertEquals(List.of(Level.WARNING), statusLevels(empty, engine));
+            assertFalse(engine.getFatal());
+            assertEquals(List.of(Level.SEVERE), statusLevels(broken, engine));
+            assertTrue(engine.getFatal());
+            assertFalse(engine.processDataEventUser(emptyEvent()));
         } finally {
             empty.delete();
             broken.delete();
