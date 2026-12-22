@@ -61,18 +61,23 @@ public class AHDCEngine extends ReconstructionEngine {
         return Boolean.parseBoolean(engine.getEngineConfigString("useStatusTable", "false"));
     }
 
+    /**
+     * Reads a CCDB table that may be absent.
+     * @return the table, or null when CCDB has no such table or no data in it for the run (logged at FINE)
+     * @throws IllegalStateException when the table could not be read for any other reason, e.g. a database that cannot be opened
+     */
     public static IndexedTable loadOptionalStatusTable(String tablePath, int nIndex, int run, String variation, String timestamp) {
         String var = (variation == null || variation.isBlank()) ? "default" : variation.trim();
         DatabaseConstantProvider cp = null;
         try {
             cp = new DatabaseConstantProvider(run, var, timestamp == null ? "" : timestamp.trim());
             IndexedTable t = cp.readTable(tablePath, nIndex);
-            if (t != null && t.getRowCount() > 0) {
-                return t;
-            }
-            return null;
+            return t != null && t.getRowCount() > 0 ? t : null;
         } catch (Exception e) {
-            LOGGER.log(Level.FINE, "Optional CCDB table " + tablePath + " unavailable for run " + run + " variation " + var, e);
+            if (!isAbsent(e)) {
+                throw new IllegalStateException("CCDB table " + tablePath + " could not be read for run " + run + " variation " + var, e);
+            }
+            LOGGER.log(Level.FINE, "Optional CCDB table " + tablePath + " absent for run " + run + " variation " + var, e);
             return null;
         } finally {
             if (cp != null) {
@@ -81,12 +86,33 @@ public class AHDCEngine extends ReconstructionEngine {
         }
     }
 
-    /** Logs once per run change whether channel-status masking is active for a detector. */
-    public static void logStatusTable(String detector, boolean apply, IndexedTable table, int run) {
-        String state = !apply ? "masking off (useStatusTable is not true)"
-                : table == null ? "status table not found, no masking"
-                : "status table found with " + table.getRowCount() + " rows, masking active";
-        LOGGER.info(detector + " channel status, run " + run + ": " + state);
+    /** True for the exceptions with which the CCDB library reports a missing directory, a missing table or no data for the run. */
+    private static boolean isAbsent(Exception e) {
+        String m = e.getMessage();
+        return m != null && (m.startsWith("Directory with path") || m.startsWith("TypeTable with name") || m.startsWith("No data found for run"));
+    }
+
+    /**
+     * Status table of a detector for the run, null without masking; logs once per run change whether masking is active. With
+     * masking requested, an absent table is a WARNING, and a table that cannot be read is SEVERE and stops the engine
+     * ({@link #setFatal}), as the framework does for a required table.
+     */
+    public static IndexedTable statusTable(ReconstructionEngine engine, String detector, String tablePath, int nIndex, boolean apply, int run) {
+        String prefix = detector + " channel status, run " + run + ": ";
+        if (!apply) {
+            LOGGER.info(prefix + "masking off (useStatusTable is not true)");
+            return null;
+        }
+        try {
+            IndexedTable t = loadOptionalStatusTable(tablePath, nIndex, run, resolveVariation(engine), engine.getEngineConfigString("timestamp"));
+            if (t == null) LOGGER.warning(prefix + "useStatusTable is true but CCDB has no " + tablePath + ", no masking");
+            else LOGGER.info(prefix + "status table found with " + t.getRowCount() + " rows, masking active");
+            return t;
+        } catch (IllegalStateException e) {
+            LOGGER.log(Level.SEVERE, prefix + "useStatusTable is true but the table could not be read, engine stopped", e);
+            engine.setFatal();
+            return null;
+        }
     }
 
     @Override
@@ -95,11 +121,7 @@ public class AHDCEngine extends ReconstructionEngine {
         cp.loadTable("/geometry/alert/ahdc/layer_alignment");
         cp.loadTable("/geometry/alert/ahdc/wire_alignment");
         AHDCdet = (new AlertDCFactory()).createDetectorCLAS(cp);
-        ahdcStatusTable = statusApply
-                ? loadOptionalStatusTable("/calibration/alert/ahdc/status", 3,
-                        run, resolveVariation(this), getEngineConfigString("timestamp"))
-                : null;
-        logStatusTable("AHDC", statusApply, ahdcStatusTable, run);
+        ahdcStatusTable = statusTable(this, "AHDC", "/calibration/alert/ahdc/status", 3, statusApply, run);
     }
 
     @Override
@@ -123,6 +145,8 @@ public class AHDCEngine extends ReconstructionEngine {
 
     @Override
     public boolean processDataEventUser(DataEvent event) {
+
+        if (getFatal()) return false; // recon-util does not check it
 
         ahdcExtractor.update(30, null, event, "AHDC::wf", "AHDC::adc");
 
