@@ -70,7 +70,10 @@ public class ATOFEngine extends ReconstructionEngine {
     private Boolean tier1 = null;
     private static volatile boolean startTimeSubtracted = true;
 
-    /** Whether the times of ATOF::hits have REC::Event.startTime subtracted: key UseStartTime of this engine, true by default. */
+    /**
+     * Whether the times of ATOF::hits have REC::Event.startTime subtracted: key UseStartTime of this engine, true by default.
+     * It is also true when no ATOF engine runs in the process, e.g. with only the ALERT engine on a file that has ATOF::hits.
+     */
     public static boolean isStartTimeSubtracted() {
         return startTimeSubtracted;
     }

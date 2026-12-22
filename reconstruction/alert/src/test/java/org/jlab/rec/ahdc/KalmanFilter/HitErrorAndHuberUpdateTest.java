@@ -16,7 +16,7 @@ import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
-public class StageCDHitAndKFTest {
+public class HitErrorAndHuberUpdateTest {
 
     // Tier-1 switch on for this class (Huber update under test).
     @BeforeClass

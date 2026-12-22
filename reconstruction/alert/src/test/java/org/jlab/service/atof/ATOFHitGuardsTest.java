@@ -24,7 +24,7 @@ import static org.junit.Assert.*;
 /**
  * Unit tests for the ATOF Tier-1 hit guards.
  */
-public class ATOFStageCDTest {
+public class ATOFHitGuardsTest {
 
     // The tests assert tier-1 behaviour: the switch is on for the whole class and off afterwards
     @BeforeClass
