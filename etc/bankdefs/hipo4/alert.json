@@ -251,7 +251,7 @@
       }, {
         "name": "fit_weight",
         "type": "D",
-        "info": "weight of the hit in the Kalman fit with hcTier1 on: 1 full weight, 0 outlier. Not filled (0) with hcTier1 off"
+        "info": "weight of the hit in the Kalman fit with hcTier1 on: 1 full weight, 0 outlier; also 1 for a hit without a fit and for a failed fit (residual NaN). Not filled (0) with hcTier1 off"
       }
     ]
   }, {
