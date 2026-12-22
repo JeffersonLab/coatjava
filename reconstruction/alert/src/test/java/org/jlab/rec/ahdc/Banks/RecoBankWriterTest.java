@@ -128,34 +128,37 @@ public class RecoBankWriterTest {
         }
     }
 
-    /** The columns of the tier-1 fit are filled only with the switch on; residual_LR and chi2 are written the same way with and without. */
+    /** AHDC::kffit and AHDC::kfhits have the rows of AHDC::kftrack and their hits; AHDC::kftrack.chi2 keeps its own value. */
     @Test
-    public void fitColumnsAreFilledOnlyWithTier1() {
-        for (boolean on : new boolean[] {false, true}) {
-            AlertTier1.set(on);
-            try {
-                Hit h = new Hit(1, 1, 1, 1, 1.0, 100.0, 50.0);
-                h.setResidual_LR(-0.3);
-                h.setDafWeights(0.5, 0.25);
-                ArrayList<Hit> hits = new ArrayList<>();
-                hits.add(h);
-                DataBank b = new RecoBankWriter().fillAHDCHitsBank(emptyEvent(), hits);
-                assertEquals(-0.3, b.getDouble("residual_LR", 0), 0);
-                assertEquals(on ? 0.75 : 0, b.getDouble("fit_weight", 0), 0);
-
-                Track t = validKfTrack(1, 1.5);
-                t.set_fit_chi2(7.5);
-                t.set_fit_ndf(5);
-                ArrayList<Track> l = new ArrayList<>();
-                l.add(t);
-                b = new RecoBankWriter().fillAHDCKFTrackBank(emptyEvent(), l);
-                assertEquals(1.5f, b.getFloat("chi2", 0), 0);
-                assertEquals(on ? 7.5f : 0f, b.getFloat("fit_chi2", 0), 0);
-                assertEquals(on ? 5 : 0, b.getInt("fit_ndf", 0));
-            } finally {
-                AlertTier1.set(false);
-            }
-        }
+    public void fitBanksFollowTheTrackBank() {
+        Hit h = new Hit(12, 1, 1, 1, 1.0, 100.0, 50.0);
+        h.setDafWeights(0.5, 0.25);
+        ArrayList<Hit> hits = new ArrayList<>();
+        hits.add(h);
+        Track t = new Track(new TrackCandidate(hits));
+        t.set_trackId(4);
+        t.setPositionAndMomentumVec(new double[]{0.5, -0.3, 12.0, 120.0, 90.0, 60.0});
+        t.set_chi2(1.5);
+        t.set_fit_chi2(7.5);
+        t.set_fit_ndf(5);
+        ArrayList<Track> l = new ArrayList<>();
+        l.add(failedKfTrack(3));
+        l.add(t);
+        DataEvent ev = emptyEvent();
+        DataBank kf = new RecoBankWriter().fillAHDCKFTrackBank(ev, l);
+        DataBank[] b = new RecoBankWriter().fillKFFitBanks(ev, l);
+        assertEquals(2, b.length);
+        assertEquals(kf.rows(), b[0].rows());
+        assertEquals(1.5f, kf.getFloat("chi2", 0), 0);
+        assertEquals(4, b[0].getInt("trackid", 0));
+        assertEquals(7.5f, b[0].getFloat("chi2", 0), 0);
+        assertEquals(5, b[0].getInt("ndf", 0));
+        assertEquals(1, b[1].rows());
+        assertEquals(12, b[1].getShort("id", 0));
+        assertEquals(4, b[1].getInt("trackid", 0));
+        assertEquals(0.75f, b[1].getFloat("weight", 0), 0);
+        l.remove(1);
+        assertEquals(0, new RecoBankWriter().fillKFFitBanks(ev, l).length);
     }
 
     @Test
