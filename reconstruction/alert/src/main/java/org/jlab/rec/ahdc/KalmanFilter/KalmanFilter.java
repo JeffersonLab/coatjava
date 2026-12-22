@@ -258,7 +258,7 @@ public class KalmanFilter {
 				} // end propagation towards ATOF surface
 			  } catch (Exception e) {
 				// a failed fit marks this track invalid (rejected by RecoBankWriter) and its hits unfitted;
-				// the other tracks are still fitted. The state stays as it was, so the next pass starts from it again
+				// the other tracks are still fitted. A failed fit leaves the state as it was, so the next pass starts from it again
 				track.set_kfFailed(true);
 				for (Hit hit : track.getHits()) {
 					hit.setResidual(Double.NaN);
