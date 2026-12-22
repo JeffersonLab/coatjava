@@ -752,7 +752,9 @@ public class ALERTEngine extends ReconstructionEngine {
         /// Write the AHDC::kftrack bank in the event
         org.jlab.rec.ahdc.Banks.RecoBankWriter ahdc_writer = new org.jlab.rec.ahdc.Banks.RecoBankWriter();
         DataBank recoKFTracksBank   = ahdc_writer.fillAHDCKFTrackBank(event, AHDC_tracks);
-        event.appendBank(recoKFTracksBank);
+        if (recoKFTracksBank != null) {
+            event.appendBank(recoKFTracksBank);
+        }
         /// Update the AHDC::hits bank : fill the residuals
         event.removeBank("AHDC::hits");
         ArrayList<Hit> AHDC_hits = new ArrayList<>();
