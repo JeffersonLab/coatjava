@@ -89,6 +89,7 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  *     ALERT:
  *       Mode: "AI_GNN"   # track-finding strategy; see TrackFindingMode
  *                        # (AI_MLP | CV_Distance | CV_Hough | AI_GNN)
+ *       kfWithoutAtof: "false"   # run the Kalman filter also for events without the bank ATOF::tdc
  *       gfit: "false"          # event-level global track fit, writes AHDC::gtrack
  *       gfitRecovery: "true"   # hit recovery after the fit (only with gfit)
  *       # gfitMinHits: "5"     # optional: fit only tracks with at least this many fit hits (only with gfit); absent = all tracks
@@ -115,6 +116,12 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
  * /geometry/beam/position), the ATOF wedge selected nearest in time to the predicted flight time,
  * the hit cleaning in units of the hit error, and guards for events without ATOF::hits. With the key off the output is unchanged.
+ *
+ * With {@code kfWithoutAtof: "true"} an event without the bank ATOF::tdc also goes on to the Kalman filter, with the AHDC hits alone.
+ * It is then written like every other fitted event: AHDC::hits keeps only the hits on tracks, and the ATOF projection banks are filled.
+ * With {@code gfit} the global fit runs for it too; with {@code hcTier1} it counts as 0 wedges in the running mean that selects the fit configuration.
+ * By default (off) such an event stops after track finding and gets no AHDC::kftrack. The key accepts only "true" or "false"; any other
+ * value stops the engine.
  *
  * @author  Whit Armstrong
  * @author  Noemie Pilleux
@@ -214,6 +221,20 @@ public class ALERTEngine extends ReconstructionEngine {
             runConstants = c;
             return c;
         }
+    }
+
+    /** run the Kalman filter also for events without ATOF::tdc (YAML kfWithoutAtof). */
+    private boolean kfWithoutAtof = false;
+
+    /**
+     * Read the kfWithoutAtof YAML key.
+     * @return false if it holds anything other than "true" or "false"
+     */
+    boolean readKfConfig(Function<String, String> config) {
+        Boolean noAtof = readSwitch(config, "kfWithoutAtof", false);
+        if (noAtof == null) return false;
+        kfWithoutAtof = noAtof;
+        return true;
     }
 
     // Global track fit switches (ALERT.gfit* YAML keys)
@@ -361,7 +382,7 @@ public class ALERTEngine extends ReconstructionEngine {
     public boolean init() {
         tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
 
-        if (!readGfitConfig()) {
+        if (!readKfConfig(this::getEngineConfigString) || !readGfitConfig()) {
             setFatal(); // the framework ignores the return value of init()
             return false;
         }
@@ -556,20 +577,15 @@ public class ALERTEngine extends ReconstructionEngine {
         }
         // ===========================================================================
 
-        // ATOF-dependent processing follows. Bail out for events without ATOF::tdc
-        // so the AHDC track-finding output above stands on its own (matches the
-        // pre-refactor flow where AHDCEngine ran independently of ATOF presence).
-        if (!event.hasBank("ATOF::tdc"))
-            return false;
+        // Projection, ATOF matching and the fits follow. Events without ATOF::tdc stop here, with the
+        // track-finding output above, unless kfWithoutAtof is on: they then go on without ATOF hits.
+        if (!kfWithoutAtof && !event.hasBank("ATOF::tdc")) return false;
 
         //Do we need to read the event vx,vy,vz?
         //If not, this part can be moved in the initialization of the engine.
         double eventVx=0,eventVy=0,eventVz=0; //They should be in CM
         //Track Projector Initialisation with b field
-        Swim swim = new Swim();
-        float magField[] = new float[3];
-        swim.BfieldLab(eventVx, eventVy, eventVz, magField); 
-        this.b = Math.sqrt(Math.pow(magField[0],2) + Math.pow(magField[1],2) + Math.pow(magField[2],2));
+        this.b = field(eventVx, eventVy, eventVz);
 
         TrackProjector projector = new TrackProjector();
         projector.setB(this.b);
@@ -1107,6 +1123,14 @@ public class ALERTEngine extends ReconstructionEngine {
             }     
         }
         return true;
+    }
+
+    /** magnitude of the field [T] at a point (cm); replaced in tests, which have no field maps. */
+    double field(double x, double y, double z) {
+        Swim swim = new Swim();
+        float magField[] = new float[3];
+        swim.BfieldLab(x, y, z, magField);
+        return Math.sqrt(Math.pow(magField[0],2) + Math.pow(magField[1],2) + Math.pow(magField[2],2));
     }
 
     private static int findRow(DataBank bank, String field, int value) {
