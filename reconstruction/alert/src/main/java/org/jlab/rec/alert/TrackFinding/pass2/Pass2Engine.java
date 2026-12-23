@@ -210,7 +210,7 @@ public final class Pass2Engine {
                 int pi = bestI % np, ki = bestI / np;
                 double[] th0 = {pA - aA[ki] + ph0[pi], KG[ki], vz0, T0k[ki]};
                 double[][] prior = {{2, vz0, cfg.sigvz}, {3, T0k[ki], sz / sA[ki]}};
-                double[] atof = {RA, pA, cfg.sigA};
+                double[] atof = {RA, pA, cfg.sigA};   // azimuth about the AHDC axis, not about the beam
                 Pass2Candidate c = fitCluster(E, th0, prior, av, atof, 'S');
                 if (c == null) break;
                 out.add(c);

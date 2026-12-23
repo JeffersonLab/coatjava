@@ -25,8 +25,17 @@ import org.jlab.rec.alert.TrackFinding.pass2.WireModel;
  */
 public class Pass2TrackFinder implements TrackFinder {
 
-    private final GNNTrackFinder gnn = new GNNTrackFinder();
+    private final GNNTrackFinder gnn;
     private final Pass2Engine engine = new Pass2Engine();
+
+    public Pass2TrackFinder() {
+        this(new GNNTrackFinder());
+    }
+
+    /** For tests, which have no network. */
+    protected Pass2TrackFinder(GNNTrackFinder gnn) {
+        this.gnn = gnn;
+    }
 
     @Override
     public TrackFinderResult findTracks(ArrayList<Hit> ahdcHits, List<AtofHitStub> atofHits) {
@@ -38,7 +47,12 @@ public class Pass2TrackFinder implements TrackFinder {
             return gnn.findTracks(ahdcHits, atofHits);
         }
         ArrayList<TrackCandidate> tracks = gnn.gnnOnly(ahdcHits, atofHits);
+        addTracks(tracks, ahdcHits, ctx);
+        return TrackFinderResult.ok(gnn.withFallback(tracks, ahdcHits, atofHits));
+    }
 
+    /** Adds to the GNN candidates {@code tracks} the tracks that the engine finds on the hits no GNN track uses. */
+    protected void addTracks(ArrayList<TrackCandidate> tracks, ArrayList<Hit> ahdcHits, EventContext ctx) {
         // hits of GNN tracks that survive the >= 3-cluster cut are reserved
         Set<Hit> reserved = Collections.newSetFromMap(new IdentityHashMap<>());
         for (TrackCandidate c : tracks) if (c.get_Clusters().size() >= 3) reserved.addAll(c.getHits());
@@ -62,6 +76,5 @@ public class Pass2TrackFinder implements TrackFinder {
             c.setPass2(pc.seed == 'S' ? 1 : 2, pc.chi2nFit);
             tracks.add(c);
         }
-        return TrackFinderResult.ok(gnn.withFallback(tracks, ahdcHits, atofHits));
     }
 }

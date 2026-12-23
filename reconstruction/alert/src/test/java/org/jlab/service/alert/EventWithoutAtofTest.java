@@ -18,11 +18,15 @@ import org.jlab.io.base.DataBank;
 import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.AHDCCluster.AHDCClusterFinder;
 import org.jlab.rec.ahdc.GlobalFit.CcdbConstants;
+import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.ahdc.PreCluster.PreClusterFinder;
 import org.jlab.rec.alert.AlertTier1;
+import org.jlab.rec.alert.Track.AtofHitStub;
 import org.jlab.rec.alert.Track.TrackCandidate;
+import org.jlab.rec.alert.TrackFinding.Pass2TrackFinder;
 import org.jlab.rec.alert.TrackFinding.TrackFinder;
 import org.jlab.rec.alert.TrackFinding.TrackFinderResult;
+import org.jlab.rec.alert.TrackFinding.pass2.EventContext;
 import org.jlab.rec.alert.banks.RecoBankWriter;
 import org.jlab.utils.groups.IndexedTable;
 import org.junit.After;
@@ -204,6 +208,28 @@ public class EventWithoutAtofTest {
             if (simulation) ev.appendBank(ev.createBank("MC::Particle", 1));
             assertTrue(engine.processDataEventUser(ev));
             assertArrayEquals(simulation ? new double[] {0.5, 0} : new double[] {-1, 0.5}, beamOf(engine), 1e-12);
+        }
+    }
+
+    /** The second pass gets the beam position of the CCDB in mm, with hcTier1 on and off. */
+    @Test
+    public void beamPositionOfTheSecondPass() throws Exception {
+        for (boolean tier1 : new boolean[] {false, true}) {
+            AlertTier1.set(tier1);
+            ALERTEngine engine = engine("true", 0.2, -0.1);
+            List<EventContext> seen = new ArrayList<>();
+            set(engine, "secondPassOn", true);
+            set(engine, "trackFinder", new Pass2TrackFinder(null) {
+                @Override public TrackFinderResult findTracks(ArrayList<Hit> hits, List<AtofHitStub> atof, EventContext ctx) {
+                    seen.add(ctx);
+                    return TrackFinderResult.ok(new ArrayList<>());
+                }
+            });
+            engine.processDataEventUser(event());
+            assertEquals(1, seen.size());
+            assertEquals(2, seen.get(0).beamX(), 1e-12);
+            assertEquals(-1, seen.get(0).beamY(), 1e-12);
+            assertArrayEquals("the Kalman filter keeps its own", tier1 ? new double[] {2, -1} : new double[] {0, 0}, beamOf(engine), 1e-12);
         }
     }
 

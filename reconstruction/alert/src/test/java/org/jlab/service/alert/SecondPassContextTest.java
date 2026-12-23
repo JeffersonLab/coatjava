@@ -17,6 +17,9 @@ import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.GlobalFit.CellGeometry;
 import org.jlab.rec.ahdc.GlobalFit.HelixModel;
 import org.jlab.rec.ahdc.Hit.Hit;
+import org.jlab.rec.alert.AI.GNNPrediction;
+import org.jlab.rec.alert.Track.TrackCandidate;
+import org.jlab.rec.alert.TrackFinding.Pass2TrackFinder;
 import org.jlab.rec.alert.TrackFinding.pass2.EventContext;
 import org.jlab.rec.alert.TrackFinding.pass2.GeometryWireModel;
 import org.jlab.rec.alert.TrackFinding.pass2.Pass2Candidate;
@@ -49,6 +52,23 @@ public class SecondPassContextTest {
         return ev;
     }
 
+    /** The nearest wire of each layer to the helix u that starts at track (x, y in mm) in the field bz. */
+    private List<Hit> hits(double[] u, double bz, double[] track) {
+        List<Hit> hits = new ArrayList<>();
+        for (int l = 0; l < 8; l++) {
+            double best = 1e9;
+            int wire = 0;
+            for (int g = geo.layoff[l]; g < geo.layoff[l + 1]; g++) {
+                double d = Math.abs(HelixModel.hhit(u, geo.wo, geo.wu, g, -bz, track[0], track[1], new double[9], -1, false, new double[5], new double[15], new double[1]));
+                if (d < best) { best = d; wire = g - geo.layoff[l] + 1; }
+            }
+            Hit h = new Hit(l + 1, GFitEngineAdapter.LAYERS[l] / 10, GFitEngineAdapter.LAYERS[l] % 10, wire, best, 500, 100);
+            h.setWirePosition(det);
+            hits.add(h);
+        }
+        return hits;
+    }
+
     /**
      * Number of protons found with all eight hits and a curvature within 15 % in the field bz (T, of the field map: along +z when
      * positive); the tracks start at track (x, y in mm) and the engine gets beam; seed 'S' with an ATOF hit in the event, 'A' without.
@@ -61,18 +81,7 @@ public class SecondPassContextTest {
             double p = 0.2 + 0.2 * random.nextDouble(), z = -100 + 200 * random.nextDouble();
             double[] u = {0, phi, Math.log(p), z, theta};
 
-            List<Hit> hits = new ArrayList<>();
-            for (int l = 0; l < 8; l++) {
-                double best = 1e9;
-                int wire = 0;
-                for (int g = geo.layoff[l]; g < geo.layoff[l + 1]; g++) {
-                    double d = Math.abs(HelixModel.hhit(u, geo.wo, geo.wu, g, -bz, track[0], track[1], new double[9], -1, false, new double[5], new double[15], new double[1]));
-                    if (d < best) { best = d; wire = g - geo.layoff[l] + 1; }
-                }
-                Hit h = new Hit(l + 1, GFitEngineAdapter.LAYERS[l] / 10, GFitEngineAdapter.LAYERS[l] % 10, wire, best, 500, 100);
-                h.setWirePosition(det);
-                hits.add(h);
-            }
+            List<Hit> hits = hits(u, bz, track);
 
             HipoDataEvent ev = emptyEvent();
             DataBank run = ev.createBank("RUN::config", 1);
@@ -119,7 +128,7 @@ public class SecondPassContextTest {
         }
     }
 
-    /** A beam 1.6 mm off axis, as in the data, costs few tracks when its position is given; a wrong sign or a seed search without it loses 40 % or more. */
+    /** A beam 1.6 mm off axis, more than the 1.05 mm of the data, costs few tracks when its position is given; a wrong sign or a seed search without it loses 40 % or more. */
     @Test
     public void beamPosition() {
         double[] beam = {1.2, 1.1};
@@ -127,6 +136,29 @@ public class SecondPassContextTest {
             int off = found(bz, true, seed, beam, beam), on = found(bz, true, seed, AXIS, AXIS);
             assertTrue("field " + bz + " T, seed " + seed + ": " + off + " off axis, " + on + " on axis", off >= on - 15);
         }
+    }
+
+    /** A second pass on the hits of two protons, of which the network found the first: only the second is added. */
+    @Test
+    public void hitsOfTheFirstPassAreReserved() {
+        List<Hit> first = hits(new double[] {0, 0.3, Math.log(0.3), 0, 1.4}, -5, AXIS), second = hits(new double[] {0, 3.0, Math.log(0.3), 0, 1.4}, -5, AXIS);
+        ArrayList<Hit> all = new ArrayList<>(first);
+        all.addAll(second);
+        EventContext ctx = new EventContext(0, new double[0][], 0, 0, false);
+        class Finder extends Pass2TrackFinder {
+            Finder() { super(null); }
+            ArrayList<TrackCandidate> after(TrackCandidate... gnn) {
+                ArrayList<TrackCandidate> tracks = new ArrayList<>(List.of(gnn));
+                addTracks(tracks, all, ctx);
+                return tracks;
+            }
+        }
+        assertEquals("without a track of the first pass", 2, new Finder().after().size());
+        TrackCandidate gnn = new TrackCandidate(GNNPrediction.buildSuperlayerClusters(new ArrayList<>(first)));
+        ArrayList<TrackCandidate> tracks = new Finder().after(gnn);
+        assertEquals(2, tracks.size());
+        assertSame(gnn, tracks.get(0));
+        for (Hit h : tracks.get(1).getHits()) assertTrue("hit " + h + " of the first pass used again", second.contains(h));
     }
 
     /** With UseStartTime "false" in the ATOF engine the hit times still contain the start time, and the ATOF seed works as well. */
