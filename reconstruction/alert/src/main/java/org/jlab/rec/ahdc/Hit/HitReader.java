@@ -23,8 +23,6 @@ public class HitReader {
     private final boolean tier1 = AlertTier1.on();
     /** Hits with a pile-up waveform type (3) pass the raw-hit cuts. */
     private final boolean ALLOW_PILEUP = tier1;
-    /** Extra t0 [ns] of the high-occupancy regime in data. The simulation is digitised with the CCDB t0 and does not get it. */
-    static final double TIER1_T0_SHIFT = 18.5;
     /** Raw-hit cut overrides of the calibration table; NaN = use the table value. */
     private final double TOT_MIN_OVR = tier1 ? 225 : Double.NaN;
     private final double PED_MAX_OVR = tier1 ? 375 : Double.NaN;
@@ -75,17 +73,14 @@ public class HitReader {
     }
 
 	/**
-	 * Calibrated drift time of an {@code AHDC::adc} row, for every user of the raw rows: leading edge - t0 - start time, and in
-	 * data with the tier-1 switch on also {@link #TIER1_T0_SHIFT}.
+	 * Calibrated drift time of an {@code AHDC::adc} row, for every user of the raw rows: leading edge - t0 - start time.
 	 *
 	 * @param leadingEdge leading-edge time of the row, ns
 	 * @param t0          CCDB time offset of the wire, ns
 	 * @param startTime   event start time, ns (0 in simulation)
-	 * @param simulation  true for Monte Carlo events
 	 */
-	public static double calibratedTime(double leadingEdge, double t0, double startTime, boolean simulation) {
-		double shift = AlertTier1.on() && !simulation ? TIER1_T0_SHIFT : 0.0;
-		return leadingEdge - (t0 + shift) - startTime;
+	public static double calibratedTime(double leadingEdge, double t0, double startTime) {
+		return leadingEdge - t0 - startTime;
 	}
 
 	/**
@@ -207,7 +202,7 @@ public class HitReader {
 
 			// Time calibration
 			double t0   = timeOffsetsTable.getDoubleValue("t0", sector, number, wire);
-			double time = calibratedTime(leadingEdgeTime, t0, startTime, sim);
+			double time = calibratedTime(leadingEdgeTime, t0, startTime);
 
 			// ToT correction
 			double totUsed = timeOverThreshold;

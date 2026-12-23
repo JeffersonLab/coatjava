@@ -103,8 +103,7 @@ public class GFitProcessTest {
             adc.setInt("ADC", r, 500);
             adc.setFloat("timeOverThreshold", r, 400);
             adc.setFloat("ped", r, 200);
-            double shift = AlertTier1.on() && !mc ? 18.5 : 0;
-            adc.setFloat("leadingEdgeTime", r, (float) (doca[r] / 0.02 + T0 + shift + (mc ? 0 : START)));
+            adc.setFloat("leadingEdgeTime", r, (float) (doca[r] / 0.02 + T0 + (mc ? 0 : START)));
         }
         DataBank rec = ev.createBank("REC::Event", 1);
         rec.setFloat("startTime", 0, (float) START);
@@ -211,7 +210,7 @@ public class GFitProcessTest {
             IndexedTable t0 = ccdb.get(GFitEngineAdapter.T0_TABLE), t2d = ccdb.get(GFitEngineAdapter.T2D_TABLE);
             List<Hit> hits = new HitReader(ev, det, mc, cuts, t0, t2d, one, gain).get_AHDCHits();
             GFitEvent g = GFitEngineAdapter.event(ev, 0, mc ? 0 : START, geo);
-            GFitEngineAdapter.pool(g, new boolean[8], GFitConfig.highRateDefault(), t0, t2d, null, mc);
+            GFitEngineAdapter.pool(g, new boolean[8], GFitConfig.highRateDefault(), t0, t2d, null);
             assertEquals(8, hits.size());
             assertEquals(8, g.nPool());
             for (int r = 0; r < 8; r++) {
