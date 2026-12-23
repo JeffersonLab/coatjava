@@ -382,7 +382,7 @@ class GFitEngineAdapter {
                     rows[k] = Row.kalman(t.get_trackId(), kfBank, kr, flags[k], in[k].nHits(), activeFits.beam());
                 }
             }
-            if (recovery) pool(ev, inTrack, activeCfg, c.t0, c.t2d, status, mc);
+            if (recovery) pool(ev, inTrack, activeCfg, c.t0, c.t2d, status);
             fitTracks(activeFits, in, flags, ev, el != null, scratch.get(), rows, kfOnly);
         }
         DataBank bank = event.createBank("AHDC::gtrack", rows.length);
@@ -560,11 +560,11 @@ class GFitEngineAdapter {
      * Recovery pool of the event: AHDC::adc rows on no track, with a known wire and not masked by {@code status} (null: no masking),
      * with the time and distance of {@link HitReader}; empty without a start time.
      */
-    static void pool(GFitEvent ev, boolean[] inTrack, GFitConfig cfg, IndexedTable t0, IndexedTable t2d, IndexedTable status, boolean mc) {
+    static void pool(GFitEvent ev, boolean[] inTrack, GFitConfig cfg, IndexedTable t0, IndexedTable t2d, IndexedTable status) {
         boolean[] skip = inTrack.clone();
         for (int r = 0; r < skip.length; r++) if (ev.eg[r] < 0 || !Double.isFinite(ev.startTime) || masked(status, LAYERS[ev.rLi[r]], ev.rWire[r] + 1)) skip[r] = true;
         RecoveryPool.fromRawRows(ev, cfg, skip,
-                (li, w, le) -> HitReader.calibratedTime(le, t0.getDoubleValue("t0", 1, LAYERS[li], w + 1), ev.startTime, mc),
+                (li, w, le) -> HitReader.calibratedTime(le, t0.getDoubleValue("t0", 1, LAYERS[li], w + 1), ev.startTime),
                 (li, w, time) -> HitReader.timeToDistance(1, LAYERS[li], w + 1, time, t2d));
     }
 

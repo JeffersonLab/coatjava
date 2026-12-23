@@ -172,14 +172,14 @@ public class GFitEngineAdapterTest {
         GFitEvent ev = event(geo, new int[] {11, 21, 22, 12}, new int[] {5, 6, 7, 1}, 30);
         IndexedTable t2d = t2dTable();
         boolean[] in = {true, false, false, false};      // row 0 on a track, rows 1, 2 pruned or never on one, row 3 unknown layer
-        GFitEngineAdapter.pool(ev, in, GFitConfig.stockDefault(), t0Table(200), t2d, null, false);
+        GFitEngineAdapter.pool(ev, in, GFitConfig.stockDefault(), t0Table(200), t2d, null);
         assertArrayEquals(new int[] {1, 2}, ev.pEv);
         assertArrayEquals(new int[] {ev.eg[1], ev.eg[2]}, ev.pG);
         assertEquals(301 - 200 - 30, ev.pTime[0], 0);
         assertEquals(HitReader.timeToDistance(1, 21, 6, 71.0, t2d), ev.pDoca[0], 0);
         assertEquals(50.0, ev.pTot[1], 0);
         GFitEvent nostart = event(geo, new int[] {11, 21}, new int[] {5, 6}, Double.NaN);
-        GFitEngineAdapter.pool(nostart, new boolean[2], GFitConfig.stockDefault(), t0Table(200), t2d, null, false);
+        GFitEngineAdapter.pool(nostart, new boolean[2], GFitConfig.stockDefault(), t0Table(200), t2d, null);
         assertEquals(0, nostart.nPool());
     }
 
