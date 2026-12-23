@@ -1,27 +1,23 @@
 package org.jlab.detector.decode;
 
+import org.jlab.detector.decode.IFADCFitter.Peak;
+
 /**
  *
  * @author gavalian
  */
-public class ExtendedFADCFitter implements IFADCFitter {
+public class ExtendedFADCFitter extends Peak implements IFADCFitter {
 
     private final int pedistalMaxBin = 5;
-
-    int p1=1,p2=15;
-
-    public int     t0,adc,ped,pedsum;
-    public int     thresholdCrossing,pulsePeakValue, pulsePeakPosition, pulseWidth;
-    public double  baseline, rms;
-    private int    tcourse, tfine;
+    private final int p1 = 1;
+    private final int p2 = 15;
 
     public ExtendedFADCFitter(){}
 
-    public void fit(int nsa, int nsb, int tet, int pedr, short[] pulse) {
-        t0=0; adc=0; ped=0; pedsum=0; baseline=0; rms=0; 
-        thresholdCrossing=0; pulsePeakValue=0; pulsePeakPosition=0; pulseWidth=0;
-        tcourse=0; tfine=0;
-        double noise  = 0;
+    @Override
+    public Peak[] fit(int nsa, int nsb, int tet, int pedr, short[] pulse) {
+        zero();
+        double baseline = 0;
         int    tstart = pedistalMaxBin+1;
         int    tcross = 0;
         int    pmax   = 0;
@@ -33,23 +29,20 @@ public class ExtendedFADCFitter implements IFADCFitter {
                 pedsum += pulse[bin];
             }
             ped=pedsum/pulse.length;
-            return;
+            return new Peak[]{this};
         }
         if (pedr==0) {
             tstart = p2+1;
             for (int bin = p1+1; bin < p2+1; bin++) {
                 pedsum += pulse[bin];
-                noise  += pulse[bin] * pulse[bin];
             }
             baseline = ((double) pedsum)/ (p2 - p1);
             ped = pedsum=pedsum/(p2-p1);	//(int) baseline;
-            rms = Math.sqrt(noise / (p2 - p1) - baseline * baseline);
         }
         // find threshold crossing
         for (int bin=tstart; bin<pulse.length; bin++) {
             if(pulse[bin]>ped+tet) {
                 tcross=bin;
-                thresholdCrossing=tcross;
                 break;
             }
         }
@@ -84,20 +77,16 @@ public class ExtendedFADCFitter implements IFADCFitter {
                 int a0 = pulse[s0];
                 int a1 = pulse[s0+1];
                 // set course time to be the sample before the 50% crossing
-                tcourse = s0;
+                int tcoarse = s0;
                 // set the fine time from interpolation between the two samples before and after the 50% crossing (6 bits resolution)
-                tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
-                t0      = (tcourse << 6) + tfine;
+                int tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
+                t0      = (tcoarse << 6) + tfine;
             }
             if(s1>-1 && s0>-1) {
                 pulseWidth  = s1 - s0;
             }
         }
+        return new Peak[]{this};
     }
 
-    @Override
-    public void fit(DetectorDataDgtz.ADCData data) {
-        throw new UnsupportedOperationException("Not supported yet.");
-    }
-    
 }
