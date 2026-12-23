@@ -535,11 +535,11 @@
       }, {
         "name": "status",
         "type": "B",
-        "info": "fit status: 0 ok, 1 not converged, 2 fewer than 3 hits, 3 propagation failure at a used hit, 4 non-finite result or exception, 5 not fitted (fewer hits than gfitMinHits): Kalman-filter state"
+        "info": "fit status: 0 ok, 1 not converged, 2 fewer than 3 hits, 3 trajectory left the field map or stopped before a used hit, 4 non-finite result or exception, 5 not fitted (fewer hits than gfitMinHits): Kalman-filter state"
       }, {
         "name": "flags",
         "type": "S",
-        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF row near the seed, 64 no electron vertex or a Forward Tagger electron (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state, 8192 no ATOF position parameters in CCDB, fit without the ATOF term"
+        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF hit within 1.5 rows (9 deg) of the track in azimuth (atof_* can still give a more distant wedge), 64 no electron vertex or a Forward Tagger electron (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state, 8192 no ATOF position parameters in CCDB, fit without the ATOF term"
       }, {
         "name": "x",
         "type": "F",
@@ -659,7 +659,7 @@
       }, {
         "name": "n_iter",
         "type": "S",
-        "info": "number of Levenberg-Marquardt iterations"
+        "info": "number of Levenberg-Marquardt iterations of the final fit, summed over its starting points and wire-side flips"
       }, {
         "name": "n_min",
         "type": "S",
@@ -667,15 +667,15 @@
       }, {
         "name": "atof_sector",
         "type": "B",
-        "info": "ATOF::hits sector of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+        "info": "ATOF::hits sector of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
       }, {
         "name": "atof_layer",
         "type": "B",
-        "info": "ATOF::hits layer of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+        "info": "ATOF::hits layer of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
       }, {
         "name": "atof_component",
         "type": "B",
-        "info": "ATOF::hits component of the most probable wedge hit at the fitted state, -1 if none or status not 0"
+        "info": "ATOF::hits component of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
       }
     ]
   }, {

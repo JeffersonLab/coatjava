@@ -168,6 +168,22 @@ public class GFitProcessTest {
         }
     }
 
+    /** the beam offset table (cm) moves the beam line of the fit in data and not in simulation. */
+    @Test
+    public void beamOffsetOnlyInData() {
+        setUpTrack(-5);
+        IndexedTable offset = new IndexedTable(3, "x_offset/D:y_offset/D");
+        offset.addEntry(0, 0, 0);
+        offset.setDoubleValue(0.1, "x_offset", 0, 0, 0);
+        offset.setDoubleValue(0.0, "y_offset", 0, 0, 0);
+        ccdb.put(CcdbConstants.BEAM_OFFSET, offset);
+        for (boolean mc : new boolean[] {false, true}) {
+            DataBank g = gtrack(event(mc, -2000, -36), mc, -5, -36, null);
+            assertEquals("mc " + mc, 0, g.getByte("status", 0));
+            assertEquals("mc " + mc, mc ? 0.0 : 1.0, g.getFloat("x", 0), 0.1); // the track passes the beam line
+        }
+    }
+
     /** a channel masked by the status table is not added back by the recovery. */
     @Test
     public void maskedChannelIsNotRecovered() {

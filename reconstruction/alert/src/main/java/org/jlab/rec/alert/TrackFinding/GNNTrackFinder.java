@@ -39,7 +39,7 @@ public class GNNTrackFinder implements TrackFinder {
         return false;
     }
 
-    private ArrayList<TrackCandidate> fallbackTracks(ArrayList<Hit> hits, List<AtofHitStub> atofHits) {
+    static ArrayList<TrackCandidate> fallbackTracks(TrackFinder fallback, ArrayList<Hit> hits, List<AtofHitStub> atofHits) {
         for (Hit h : hits) h.setUse(false);   // the GNN path may have marked hits as used
         TrackFinderResult r = fallback.findTracks(hits, atofHits);
         ArrayList<TrackCandidate> cand = new ArrayList<>();
@@ -75,7 +75,7 @@ public class GNNTrackFinder implements TrackFinder {
 
     /** {@code tracks}, or the classical fallback's candidates when the fallback is on and none of them is a track. */
     ArrayList<TrackCandidate> withFallback(ArrayList<TrackCandidate> tracks, ArrayList<Hit> ahdcHits, List<AtofHitStub> atofHits) {
-        if (fallback != null && !hasTrack(tracks)) return fallbackTracks(ahdcHits, atofHits);
+        if (fallback != null && !hasTrack(tracks)) return fallbackTracks(fallback, ahdcHits, atofHits);
         return tracks;
     }
 

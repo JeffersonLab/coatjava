@@ -17,6 +17,7 @@ import org.jlab.geom.detector.alert.ATOF.AlertTOFFactory;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.AHDCCluster.AHDCClusterFinder;
+import org.jlab.rec.ahdc.GlobalFit.CcdbConstants;
 import org.jlab.rec.ahdc.PreCluster.PreClusterFinder;
 import org.jlab.rec.alert.AlertTier1;
 import org.jlab.rec.alert.Track.TrackCandidate;
@@ -43,6 +44,8 @@ public class EventWithoutAtofTest {
     };
 
     private static String previousClas12Dir;
+    /** the table of useBeamOffsetTable, null = not available. */
+    private IndexedTable beamOffset;
     private final AlertDCDetector ahdc = new AlertDCFactory().createDetectorCLAS(ZERO_CP);
 
     @BeforeClass
@@ -67,20 +70,30 @@ public class EventWithoutAtofTest {
         f.set(engine, value);
     }
 
-    /** An engine without init(), which needs the CCDB and the networks: unit gains, and a finder that puts all hits on one track. */
-    private ALERTEngine engine(String kfWithoutAtof) throws ReflectiveOperationException {
+    private static IndexedTable xy(double x, double y) {
+        IndexedTable t = new IndexedTable(3, "x_offset/D:y_offset/D");
+        t.addEntry(0, 0, 0);
+        t.setDoubleValue(x, "x_offset", 0, 0, 0);
+        t.setDoubleValue(y, "y_offset", 0, 0, 0);
+        return t;
+    }
+
+    /** An engine without init(), which needs the CCDB and the networks: unit gains, a beam position in cm, and a finder that puts all hits on one track. */
+    private ALERTEngine engine(String kfWithoutAtof, double beamX, double beamY) throws ReflectiveOperationException {
         IndexedTable gains = new IndexedTable(3, "gainCorr/D");
         for (int l : LAYERS) for (int w = 1; w <= 99; w++) {
             gains.addEntry(1, l, w);
             gains.setDoubleValue(1.0, "gainCorr", 1, l, w);
         }
-        IndexedTable beam = new IndexedTable(3, "x_offset/D:y_offset/D");
-        beam.addEntry(0, 0, 0);
+        IndexedTable beam = xy(beamX, beamY);
         ConstantsManager constants = new ConstantsManager() {
             @Override public IndexedTable getConstants(int run, String table) { return table.endsWith("gains") ? gains : beam; }
         };
         ALERTEngine engine = new ALERTEngine() {
             @Override public ConstantsManager getConstantsManager() { return constants; }
+            @Override IndexedTable gfitTable(int run, String name) {
+                return name.equals(CcdbConstants.BEAM_OFFSET) ? beamOffset : super.gfitTable(run, name);
+            }
             @Override double field(double x, double y, double z) { return 5; }
         };
         Map<String, String> config = new HashMap<>();
@@ -100,7 +113,7 @@ public class EventWithoutAtofTest {
         return engine;
     }
 
-    /** An event with one hit per AHDC layer, on the wire nearest to a straight line from the origin, an electron and no ATOF bank. */
+    /** An event with one hit per AHDC layer, on the wire nearest to a straight line from the origin, without an electron and without ATOF banks. */
     private HipoDataEvent event() {
         HipoDataEvent ev = TestEvent.get(DetectorType.ATOF);
         ev.removeBanks(ev.getBankList());
@@ -141,7 +154,7 @@ public class EventWithoutAtofTest {
                 String what = "hcTier1 " + tier1 + ", kfWithoutAtof " + key;
                 HipoDataEvent ev = event();
                 boolean on = "true".equals(key);
-                assertEquals(what, on, engine(key).processDataEventUser(ev));
+                assertEquals(what, on, engine(key, 0, 0).processDataEventUser(ev));
                 assertTrue(what, ev.hasBank("AHDC::track"));
                 assertEquals(what, on, ev.hasBank("AHDC::kftrack"));
                 if (!on) continue;
@@ -150,6 +163,47 @@ public class EventWithoutAtofTest {
                 double px = kf.getFloat("px", 0), py = kf.getFloat("py", 0);
                 assertTrue(what, Double.isFinite(px) && Double.isFinite(py) && Math.hypot(px, py) > 0);
             }
+        }
+    }
+
+    /** Beam position [mm] that the engine gave to the Kalman filter for its last event. */
+    private static double[] beamOf(ALERTEngine engine) throws ReflectiveOperationException {
+        var f = ALERTEngine.class.getDeclaredField("runConstants");
+        f.setAccessible(true);
+        Object constants = f.get(engine);
+        var beam = constants.getClass().getDeclaredField("beam");
+        beam.setAccessible(true);
+        return (double[]) beam.get(constants);
+    }
+
+    /** With hcTier1 the Kalman filter uses the beam position of the CCDB, in cm there and in mm here; without it the beam is on the axis. */
+    @Test
+    public void beamPositionOfTheKalmanFilter() throws Exception {
+        for (boolean tier1 : new boolean[] {false, true}) {
+            AlertTier1.set(tier1);
+            float[] x = new float[2];
+            for (int i = 0; i < 2; i++) {
+                ALERTEngine engine = engine("true", i == 0 ? 0.2 : 0, i == 0 ? -0.1 : 0);
+                HipoDataEvent ev = event();
+                assertTrue(engine.processDataEventUser(ev));
+                assertArrayEquals(tier1 && i == 0 ? new double[] {2, -1} : new double[] {0, 0}, beamOf(engine), 1e-12);
+                x[i] = ev.getBank("AHDC::kftrack").getFloat("x", 0);
+            }
+            assertEquals("the fit follows the beam position only with hcTier1", tier1, Math.abs(x[0] - x[1]) > 0.01);
+        }
+    }
+
+    /** The beam offset table counts in data and not in simulation, also when both follow each other in one run. */
+    @Test
+    public void beamOffsetOnlyInData() throws Exception {
+        AlertTier1.set(true);
+        beamOffset = xy(-0.15, 0.05);
+        ALERTEngine engine = engine("true", 0.05, 0);
+        for (boolean simulation : new boolean[] {false, true, false}) {
+            HipoDataEvent ev = event();
+            if (simulation) ev.appendBank(ev.createBank("MC::Particle", 1));
+            assertTrue(engine.processDataEventUser(ev));
+            assertArrayEquals(simulation ? new double[] {0.5, 0} : new double[] {-1, 0.5}, beamOf(engine), 1e-12);
         }
     }
 
