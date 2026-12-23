@@ -2,8 +2,6 @@ package org.jlab.detector.decode;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.jlab.detector.decode.FADCData.Peak;
-import org.jlab.detector.decode.FADCData.Peek;
 
 public class ExtendedFADCMultiFitter implements IFADCFitter {
     

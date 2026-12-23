@@ -12,7 +12,7 @@ import org.jlab.detector.base.DetectorDescriptor;
 import org.jlab.detector.base.DetectorType;
 import org.jlab.detector.calib.utils.ConstantsManager;
 import org.jlab.detector.decode.DetectorDataDgtz.ADCData;
-import org.jlab.detector.decode.FADCData.Peak;
+import org.jlab.detector.decode.IFADCFitter.Peak;
 import org.jlab.utils.groups.IndexedTable;
 
 /**
