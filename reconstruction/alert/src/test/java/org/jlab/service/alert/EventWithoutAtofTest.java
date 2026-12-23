@@ -17,6 +17,7 @@ import org.jlab.geom.detector.alert.ATOF.AlertTOFFactory;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.AHDCCluster.AHDCClusterFinder;
+import org.jlab.rec.ahdc.GlobalFit.CcdbConstants;
 import org.jlab.rec.ahdc.PreCluster.PreClusterFinder;
 import org.jlab.rec.alert.AlertTier1;
 import org.jlab.rec.alert.Track.TrackCandidate;
@@ -43,6 +44,8 @@ public class EventWithoutAtofTest {
     };
 
     private static String previousClas12Dir;
+    /** the table of useBeamOffsetTable, null = not available. */
+    private IndexedTable beamOffset;
     private final AlertDCDetector ahdc = new AlertDCFactory().createDetectorCLAS(ZERO_CP);
 
     @BeforeClass
@@ -67,6 +70,14 @@ public class EventWithoutAtofTest {
         f.set(engine, value);
     }
 
+    private static IndexedTable xy(double x, double y) {
+        IndexedTable t = new IndexedTable(3, "x_offset/D:y_offset/D");
+        t.addEntry(0, 0, 0);
+        t.setDoubleValue(x, "x_offset", 0, 0, 0);
+        t.setDoubleValue(y, "y_offset", 0, 0, 0);
+        return t;
+    }
+
     /** An engine without init(), which needs the CCDB and the networks: unit gains, a beam position in cm, and a finder that puts all hits on one track. */
     private ALERTEngine engine(String kfWithoutAtof, double beamX, double beamY) throws ReflectiveOperationException {
         IndexedTable gains = new IndexedTable(3, "gainCorr/D");
@@ -74,15 +85,15 @@ public class EventWithoutAtofTest {
             gains.addEntry(1, l, w);
             gains.setDoubleValue(1.0, "gainCorr", 1, l, w);
         }
-        IndexedTable beam = new IndexedTable(3, "x_offset/D:y_offset/D");
-        beam.addEntry(0, 0, 0);
-        beam.setDoubleValue(beamX, "x_offset", 0, 0, 0);
-        beam.setDoubleValue(beamY, "y_offset", 0, 0, 0);
+        IndexedTable beam = xy(beamX, beamY);
         ConstantsManager constants = new ConstantsManager() {
             @Override public IndexedTable getConstants(int run, String table) { return table.endsWith("gains") ? gains : beam; }
         };
         ALERTEngine engine = new ALERTEngine() {
             @Override public ConstantsManager getConstantsManager() { return constants; }
+            @Override IndexedTable gfitTable(int run, String name) {
+                return name.equals(CcdbConstants.BEAM_OFFSET) ? beamOffset : super.gfitTable(run, name);
+            }
             @Override double field(double x, double y, double z) { return 5; }
         };
         Map<String, String> config = new HashMap<>();
@@ -179,6 +190,20 @@ public class EventWithoutAtofTest {
                 x[i] = ev.getBank("AHDC::kftrack").getFloat("x", 0);
             }
             assertEquals("the fit follows the beam position only with hcTier1", tier1, Math.abs(x[0] - x[1]) > 0.01);
+        }
+    }
+
+    /** The beam offset table counts in data and not in simulation, also when both follow each other in one run. */
+    @Test
+    public void beamOffsetOnlyInData() throws Exception {
+        AlertTier1.set(true);
+        beamOffset = xy(-0.15, 0.05);
+        ALERTEngine engine = engine("true", 0.05, 0);
+        for (boolean simulation : new boolean[] {false, true, false}) {
+            HipoDataEvent ev = event();
+            if (simulation) ev.appendBank(ev.createBank("MC::Particle", 1));
+            assertTrue(engine.processDataEventUser(ev));
+            assertArrayEquals(simulation ? new double[] {0.5, 0} : new double[] {-1, 0.5}, beamOf(engine), 1e-12);
         }
     }
 
