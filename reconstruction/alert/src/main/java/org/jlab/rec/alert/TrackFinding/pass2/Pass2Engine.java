@@ -38,13 +38,18 @@ public final class Pass2Engine {
         final WireModel wm;
         final int n;
         final int[] L;
+        /** base is the wire azimuth at z = 0 seen from the beam, first order in |beam| / R; only the grid score uses it. */
         final double[] R, base, sl, doca;
         final EventContext ctx;
 
         Ev(WireModel wm, double[] doca, EventContext ctx) {
             this.wm = wm; this.ctx = ctx; n = doca.length; this.doca = doca;
             L = new int[n]; R = new double[n]; base = new double[n]; sl = new double[n];
-            for (int h = 0; h < n; h++) { L[h] = wm.layer(h); R[h] = wm.radius(h); base[h] = wm.base(h); sl[h] = wm.slope(h); }
+            for (int h = 0; h < n; h++) {
+                L[h] = wm.layer(h); R[h] = wm.radius(h); sl[h] = wm.slope(h);
+                double b0 = wm.base(h);
+                base[h] = b0 - (-ctx.beamX() * Math.sin(b0) + ctx.beamY() * Math.cos(b0)) / R[h];
+            }
         }
 
         int[][] byLayer(boolean[] mask) {
@@ -260,8 +265,8 @@ public final class Pass2Engine {
 
     /**
      * Grid score of one trial helix: number of layers with a hit within tol_grid, and the sum over layers of the best
-     * residual (tol_grid for a layer without one). The beam offset is neglected here, which costs tracks when it is not small
-     * against tol_grid.
+     * residual (tol_grid for a layer without one). The beam offset enters through the wire azimuth at z = 0 only; its effect on
+     * the wire radius and on the stereo slope is neglected, as it is small against tol_grid. The fit uses the wire point at z.
      */
     private double[] score(Ev E, int[][] byl, double P0, int ki, double vz, double T, double[][] ak) {
         double nlay = 0, sab = 0, tol = cfg.tolGrid;
