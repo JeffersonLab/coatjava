@@ -67,8 +67,8 @@ public class EventWithoutAtofTest {
         f.set(engine, value);
     }
 
-    /** An engine without init(), which needs the CCDB and the networks: unit gains, and a finder that puts all hits on one track. */
-    private ALERTEngine engine(String kfWithoutAtof) throws ReflectiveOperationException {
+    /** An engine without init(), which needs the CCDB and the networks: unit gains, a beam position in cm, and a finder that puts all hits on one track. */
+    private ALERTEngine engine(String kfWithoutAtof, double beamX, double beamY) throws ReflectiveOperationException {
         IndexedTable gains = new IndexedTable(3, "gainCorr/D");
         for (int l : LAYERS) for (int w = 1; w <= 99; w++) {
             gains.addEntry(1, l, w);
@@ -76,6 +76,8 @@ public class EventWithoutAtofTest {
         }
         IndexedTable beam = new IndexedTable(3, "x_offset/D:y_offset/D");
         beam.addEntry(0, 0, 0);
+        beam.setDoubleValue(beamX, "x_offset", 0, 0, 0);
+        beam.setDoubleValue(beamY, "y_offset", 0, 0, 0);
         ConstantsManager constants = new ConstantsManager() {
             @Override public IndexedTable getConstants(int run, String table) { return table.endsWith("gains") ? gains : beam; }
         };
@@ -100,7 +102,7 @@ public class EventWithoutAtofTest {
         return engine;
     }
 
-    /** An event with one hit per AHDC layer, on the wire nearest to a straight line from the origin, an electron and no ATOF bank. */
+    /** An event with one hit per AHDC layer, on the wire nearest to a straight line from the origin, without an electron and without ATOF banks. */
     private HipoDataEvent event() {
         HipoDataEvent ev = TestEvent.get(DetectorType.ATOF);
         ev.removeBanks(ev.getBankList());
@@ -141,7 +143,7 @@ public class EventWithoutAtofTest {
                 String what = "hcTier1 " + tier1 + ", kfWithoutAtof " + key;
                 HipoDataEvent ev = event();
                 boolean on = "true".equals(key);
-                assertEquals(what, on, engine(key).processDataEventUser(ev));
+                assertEquals(what, on, engine(key, 0, 0).processDataEventUser(ev));
                 assertTrue(what, ev.hasBank("AHDC::track"));
                 assertEquals(what, on, ev.hasBank("AHDC::kftrack"));
                 if (!on) continue;
@@ -150,6 +152,33 @@ public class EventWithoutAtofTest {
                 double px = kf.getFloat("px", 0), py = kf.getFloat("py", 0);
                 assertTrue(what, Double.isFinite(px) && Double.isFinite(py) && Math.hypot(px, py) > 0);
             }
+        }
+    }
+
+    /** Beam position [mm] that the engine gave to the Kalman filter for its last event. */
+    private static double[] beamOf(ALERTEngine engine) throws ReflectiveOperationException {
+        var f = ALERTEngine.class.getDeclaredField("runConstants");
+        f.setAccessible(true);
+        Object constants = f.get(engine);
+        var beam = constants.getClass().getDeclaredField("beam");
+        beam.setAccessible(true);
+        return (double[]) beam.get(constants);
+    }
+
+    /** With hcTier1 the Kalman filter uses the beam position of the CCDB, in cm there and in mm here; without it the beam is on the axis. */
+    @Test
+    public void beamPositionOfTheKalmanFilter() throws Exception {
+        for (boolean tier1 : new boolean[] {false, true}) {
+            AlertTier1.set(tier1);
+            float[] x = new float[2];
+            for (int i = 0; i < 2; i++) {
+                ALERTEngine engine = engine("true", i == 0 ? 0.2 : 0, i == 0 ? -0.1 : 0);
+                HipoDataEvent ev = event();
+                assertTrue(engine.processDataEventUser(ev));
+                assertArrayEquals(tier1 && i == 0 ? new double[] {2, -1} : new double[] {0, 0}, beamOf(engine), 1e-12);
+                x[i] = ev.getBank("AHDC::kftrack").getFloat("x", 0);
+            }
+            assertEquals("the fit follows the beam position only with hcTier1", tier1, Math.abs(x[0] - x[1]) > 0.01);
         }
     }
 

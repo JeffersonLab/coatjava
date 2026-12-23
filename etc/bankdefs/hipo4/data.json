@@ -61,7 +61,7 @@
       { "name":"leadingEdgeTime"     , "type":"F", "info":"time at half amplitude (ns)"},
       { "name":"timeOverThreshold"   , "type":"F", "info":"time over threshold at half amplitude (ns)"},
       { "name":"constantFractionTime", "type":"F", "info":"time from constant fraction discriminator (ns)"},
-      { "name":"wfType"              , "type":"S", "info":"waveform type classification, good <= 2, bad=others"}
+      { "name":"wfType"              , "type":"S", "info":"waveform type classification, good <= 2, and 3 (pile-up) with hcTier1, bad=others"}
     ]
   },
   {
