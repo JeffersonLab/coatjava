@@ -278,11 +278,11 @@ public final class HelicityGenerator implements Comparable<HelicityGenerator>, C
                 // we've got enough valid, consecutive states, so correct
                 // the first state's timestamp and stop the investigation:
                 if (this.initialized()) {
-                    this.timestamp=0;
+                    double timestampSum = 0.0;
                     for (int kk=0; kk<timestamps.size(); kk++) {
-                        this.timestamp += timestamps.get(kk);
+                        timestampSum += timestamps.get(kk);
                     }
-                    this.timestamp /= timestamps.size();
+                    this.timestamp = Math.round(timestampSum / timestamps.size());
                     LOGGER.log(Level.FINE, "raw timestamps:  {0}", timestampsRaw);
                     LOGGER.log(Level.FINE, "timestamps:      {0}", timestamps);
                     LOGGER.log(Level.FINE, "modulo-corrected timestamp:  {0}", this.timestamp);
