@@ -52,7 +52,12 @@ public class HoughTransform {
                 for(int i = 0; i<delete_i_max.size(); i++){
                     for(int ii = -1; ii<2; ii++ ){
                         for(int jj = -1; jj<2; jj++){
-                            C.set(delete_i_max.get(i) + ii, delete_j_max.get(i) + jj, 0);
+                            int row = delete_i_max.get(i) + ii;
+                            int column = delete_j_max.get(i) + jj;
+                            // the window of a maximum in an edge bin reaches outside the matrix
+                            if (row >= 0 && row <= matrix_size && column >= 0 && column <= matrix_size) {
+                                C.set(row, column, 0);
+                            }
                         }
                     }
                 }
