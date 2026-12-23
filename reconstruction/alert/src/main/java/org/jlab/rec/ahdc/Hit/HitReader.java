@@ -139,7 +139,7 @@ public class HitReader {
 	 * <ol>
 	 *   <li>applies the per-wire time offset {@code t0} (subtracting event start time in data mode),</li>
 	 *   <li>in data mode, corrects time-over-threshold and enforces per-wire acceptance cuts
-	 *       (time, ToT, ADC, pedestal, and {@code wfType <= 2}) — hits failing the cuts are dropped,</li>
+	 *       (time, ToT, ADC, pedestal, and {@code wfType <= 2}, with hcTier1 also 3, pile-up) — hits failing the cuts are dropped,</li>
 	 *   <li>computes the DOCA from the calibrated time via {@link #T2Dfunction} (DOCA forced to 0
 	 *       when {@code time < 0}),</li>
 	 *   <li>in data mode, applies the per-wire ADC gain correction,</li>

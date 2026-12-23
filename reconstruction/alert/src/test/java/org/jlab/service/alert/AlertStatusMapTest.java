@@ -18,11 +18,14 @@ import org.jlab.detector.base.DetectorType;
 import org.jlab.geom.base.ConstantProvider;
 import org.jlab.geom.detector.alert.AHDC.AlertDCDetector;
 import org.jlab.geom.detector.alert.AHDC.AlertDCFactory;
+import org.jlab.geom.detector.alert.ATOF.AlertTOFFactory;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.hipo.HipoDataEvent;
 import org.jlab.rec.ahdc.Hit.Hit;
 import org.jlab.rec.ahdc.Hit.HitReader;
+import org.jlab.rec.atof.hit.ATOFHit;
+import org.jlab.rec.atof.hit.HitFinder;
 import org.jlab.service.ahdc.AHDCEngine;
 import org.jlab.utils.groups.IndexedTable;
 import org.junit.AfterClass;
@@ -195,6 +198,41 @@ public class AlertStatusMapTest {
         HitReader eightArgReader = new HitReader(eventNoWire8, detector, false,
                 rawHitCuts, timeOffsets, t2d, tot, gains);
         assertEquals(7, eightArgReader.get_AHDCHits().size());
+    }
+
+    /** Components of the wedge hits found in the event, which has no bar channels. */
+    private static List<Integer> wedges(DataEvent event, IndexedTable status) {
+        HitFinder finder = new HitFinder();
+        finder.findHits(event, new AlertTOFFactory().createDetectorCLAS(ZERO_CP), 0f, null, null, 11, null, status);
+        List<Integer> kept = new ArrayList<>();
+        for (ATOFHit h : finder.getWedgeHits()) kept.add(h.getComponent());
+        return kept;
+    }
+
+    @Test
+    public void hitFinderSkipsMaskedAtofChannels() {
+        DataEvent event = emptyEvent();
+        DataBank tdc = event.createBank("ATOF::tdc", 7);
+        for (int i = 0; i < 7; i++) {
+            tdc.setByte("sector", i, (byte) 2);
+            tdc.setByte("layer", i, (byte) 1);
+            tdc.setShort("component", i, (short) i);
+            tdc.setByte("order", i, (byte) 0);
+            tdc.setInt("TDC", i, 10000);
+            tdc.setInt("ToT", i, 2000);
+        }
+        event.appendBank(tdc);
+
+        IndexedTable status = new IndexedTable(4, "status/I");
+        for (int wedge = 0; wedge <= 5; wedge++) { // status = wedge number; no row for wedge 6
+            status.addEntry(2, 1, wedge, 0);
+            status.setIntValue(wedge, "status", 2, 1, wedge, 0);
+        }
+        status.addEntry(2, 1, 6, 1); // the other order is another channel
+        status.setIntValue(3, "status", 2, 1, 6, 1);
+
+        assertEquals(Arrays.asList(0, 6), wedges(event, status));
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 5, 6), wedges(event, null));
     }
 
     private static AHDCEngine engineWithKey(String value) {
