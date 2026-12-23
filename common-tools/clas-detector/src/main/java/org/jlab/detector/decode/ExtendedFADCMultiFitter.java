@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jlab.detector.decode.FADCData.Peak;
 
-public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
+public class ExtendedFADCMultiFitter implements IFADCFitter {
     
     static final int PED_BIN1=1;
     static final int PED_BIN2=15;
@@ -14,9 +14,10 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
     @Override
     public Peak[] fit(int nsa, int nsb, int tet, int pedr, short[] pulse) {
 
-        zero();
+        if (pulse.length < PED_BIN2+1) return new Peak[]{};
 
-        if (pulse.length < PED_BIN2+1) return new Peak[]{this};
+        int ped, pedsum=0;
+        double baseline, rms=0;
 
         if (pedr != 0) {
             // user-defined pedestal:
@@ -36,8 +37,10 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
         List<Peak> hits = new ArrayList<>(3);
         
         for (int crossBin = PED_BIN2+1; crossBin<pulse.length; crossBin++) {
-            
+
             if (pulse[crossBin] > ped+tet) {
+
+                int holdoff = 0;
                 
                 // find the maximum:
                 for (int maxBin = crossBin; maxBin<pulse.length; maxBin++) {
@@ -47,9 +50,7 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
                         Peak f = new Peak();
                         hits.add(f);
                         f.ped = ped;
-                        f.rms = rms;
-                        f.baseline = baseline;
-                        f.t0 = f.thresholdCrossing = f.tcoarse = crossBin;
+                        f.t0 = crossBin;
                         f.pulsePeakPosition = maxBin-1;
                         f.pulsePeakValue = pulse[maxBin-1];
                         
@@ -66,26 +67,39 @@ public class ExtendedFADCMultiFitter extends Peak implements IFADCFitter {
                                 // found half-height, now define timing:
                                 int a0 = pulse[halfBinUp];
                                 int a1 = pulse[halfBinUp+1];
-                                f.tcoarse = halfBinUp;
-                                f.tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
-                                f.t0      = (f.tcoarse << 6) + f.tfine;
+                                int tcoarse = halfBinUp;
+                                int tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
+                                f.t0      = (tcoarse << 6) + tfine;
                                 
                                 // find the half-max crossing downwards:
-                                for (int halfBinDown = halfBinUp; halfBinDown<pulse.length-1; halfBinDown++) {
+                                int halfBinDown;
+                                for (halfBinDown = halfBinUp; halfBinDown<pulse.length-1; halfBinDown++) {
                                     if (pulse[halfBinDown] > halfMax && pulse[halfBinDown+1] <= halfMax) {
                                         f.pulseWidth = halfBinDown - halfBinUp;
                                         break;
                                     }
                                 }
+
+                                // find the return to pedestal:
+                                for (int pedBin = halfBinDown+1; pedBin<pulse.length-1; pedBin++) {
+                                    if (pulse[pedBin] < ped+tet) {
+                                        holdoff = pedBin - crossBin;
+                                        break;
+                                    }
+                                }
+                                
                                 break;
                             }
                         }
                         
                         // move search bin forward:
-                        crossBin += nsa;
+                        crossBin += holdoff;
                         break;
                     }
                 }
+
+                // stop if holdoff didn't get assigned:
+                if (holdoff == 0) break;
             }
         }
         return hits.stream().toArray(Peak[]::new);

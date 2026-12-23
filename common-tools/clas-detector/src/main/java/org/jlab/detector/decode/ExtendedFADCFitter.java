@@ -17,7 +17,7 @@ public class ExtendedFADCFitter extends Peak implements IFADCFitter {
     @Override
     public Peak[] fit(int nsa, int nsb, int tet, int pedr, short[] pulse) {
         zero();
-        double noise  = 0;
+        double baseline = 0;
         int    tstart = pedistalMaxBin+1;
         int    tcross = 0;
         int    pmax   = 0;
@@ -35,17 +35,14 @@ public class ExtendedFADCFitter extends Peak implements IFADCFitter {
             tstart = p2+1;
             for (int bin = p1+1; bin < p2+1; bin++) {
                 pedsum += pulse[bin];
-                noise  += pulse[bin] * pulse[bin];
             }
             baseline = ((double) pedsum)/ (p2 - p1);
             ped = pedsum=pedsum/(p2-p1);	//(int) baseline;
-            rms = Math.sqrt(noise / (p2 - p1) - baseline * baseline);
         }
         // find threshold crossing
         for (int bin=tstart; bin<pulse.length; bin++) {
             if(pulse[bin]>ped+tet) {
                 tcross=bin;
-                thresholdCrossing=tcross;
                 break;
             }
         }
@@ -80,9 +77,9 @@ public class ExtendedFADCFitter extends Peak implements IFADCFitter {
                 int a0 = pulse[s0];
                 int a1 = pulse[s0+1];
                 // set course time to be the sample before the 50% crossing
-                tcoarse = s0;
+                int tcoarse = s0;
                 // set the fine time from interpolation between the two samples before and after the 50% crossing (6 bits resolution)
-                tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
+                int tfine   = ((int) ((halfMax - a0)/(a1-a0) * 64));
                 t0      = (tcoarse << 6) + tfine;
             }
             if(s1>-1 && s0>-1) {
