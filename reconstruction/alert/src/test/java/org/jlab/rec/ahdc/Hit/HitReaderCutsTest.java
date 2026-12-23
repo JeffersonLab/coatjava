@@ -108,14 +108,14 @@ public class HitReaderCutsTest {
         return w;
     }
 
-    /** The extra t0 applies to data only: the simulation is digitised with the CCDB t0. */
+    /** The t0 of the table is used as it is, in data and in simulation, with the tier-1 switch on and off. */
     @Test
-    public void extraT0IsForDataOnly() {
+    public void t0OfTheTableIsUsedAsIs() {
         double[][] row = {{250, 400, 200, 0}};
         Hit data = read(false, row).get(0), mc = read(true, row).get(0);
-        assertEquals(250 - 100 - 18.5 - 50, data.getTime(), 1e-9);
+        assertEquals(250 - 100 - 50, data.getTime(), 1e-9);
         assertEquals(0.01 * data.getTime(), data.getDoca(), 1e-9);
-        assertEquals(250 - 100, mc.getTime(), 1e-9); // no start time and no shift in simulation
+        assertEquals(250 - 100, mc.getTime(), 1e-9); // no start time in simulation
         assertEquals(1.5, mc.getDoca(), 1e-9);
         AlertTier1.set(false);
         try {
@@ -129,7 +129,7 @@ public class HitReaderCutsTest {
     /** Tier-1 cuts in data: calibrated time -60 to 240 ns, ToT from 225, pedestal up to 375 and waveform type 3 allowed. */
     @Test
     public void rawHitCutsOfTheTwoRegimes() {
-        double t = 100 + 50 + 18.5;
+        double t = 100 + 50;
         double[][] rows = {
             {t + 100, 400, 200, 0},                             // 1 inside all cuts
             {t - 59, 400, 200, 0}, {t - 61, 400, 200, 0},       // 2, 3 lower time edge
