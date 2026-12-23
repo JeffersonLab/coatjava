@@ -454,7 +454,11 @@ public class Particle {
             partVector.sub(cpart.vector());
         }
 
-        particleCharge += cpart.charge();
+        int combinedCharge = particleCharge + cpart.charge();
+        if (combinedCharge < Byte.MIN_VALUE || combinedCharge > Byte.MAX_VALUE) {
+            throw new ArithmeticException("Combined particle charge out of byte range: " + combinedCharge);
+        }
+        particleCharge = (byte) combinedCharge;
 
         // if(this.mass()==0.0&&this.vector().p()==0.0)
         // {
