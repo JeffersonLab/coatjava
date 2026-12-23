@@ -41,9 +41,6 @@ public class KalmanFilter {
 	// High-occupancy fit (on with the ALERT Tier-1 key): outer iterations, then deterministic-annealing (DAF) passes
 	private final boolean KF_V2 = AlertTier1.on();
 	private static final int    V2_NOUTER = 3;
-	private static final double V2_PSIG = 0.5; // prior sigma per momentum component, fraction of p
-	private static final double V2_ZSIG = 50; // prior sigma on z, mm
-	private static final double V2_XYSIG = 5; // prior sigma on x and y, mm
 	private static final double V2_INFLATE = 10;
 	private static final double[] SEED_VARIANCES = {50, 50, 900, 100, 100, 900}; // mm^2, MeV^2
 	private static final double[] V2_DAF = {16, 4, 1, 1}; // annealing temperatures
@@ -380,7 +377,7 @@ public class KalmanFilter {
 	 * updates: left/right hypotheses +-doca on the signed distance, plus an outlier hypothesis at V2_DAFCUT.
 	 */
 	private void assignDafWeights(RealVector state, ArrayList<Hit> hits, Propagator propagator, double T) {
-		KFitter probe = new KFitter(state, looseCovariance(state), propagator, materialHashMap);
+		KFitter probe = new KFitter(state, forwardPrior(), propagator, materialHashMap); // only its state is used
 		double cut = Math.exp(-V2_DAFCUT / (2 * T));
 		try {
 			for (Hit hit : hits) {
@@ -399,13 +396,6 @@ public class KalmanFilter {
 
 	private static RealMatrix forwardPrior() {
 		return MatrixUtils.createRealDiagonalMatrix(SEED_VARIANCES);
-	}
-
-	private static RealMatrix looseCovariance(RealVector state) {
-		double p = Math.sqrt(state.getSubVector(3, 3).dotProduct(state.getSubVector(3, 3)));
-		double sp2 = Math.pow(V2_PSIG * p, 2);
-		double sxy2 = V2_XYSIG * V2_XYSIG;
-		return MatrixUtils.createRealDiagonalMatrix(new double[]{sxy2, sxy2, V2_ZSIG * V2_ZSIG, sp2, sp2, sp2});
 	}
 
 	public void set_Niter(int Niter) {this.Niter = Niter;}
