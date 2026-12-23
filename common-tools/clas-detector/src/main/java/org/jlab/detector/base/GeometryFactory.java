@@ -112,6 +112,11 @@ public class GeometryFactory {
             provider.loadTable("/geometry/fmt/fmt_layer_noshim");
             provider.loadTable("/geometry/fmt/alignment");
         }
+
+        if (type==DetectorType.AHDC){
+            provider.loadTable("/geometry/alert/ahdc/layer_alignment");
+            provider.loadTable("/geometry/alert/ahdc/wire_alignment");
+        }
         
         provider.disconnect();
         return provider;

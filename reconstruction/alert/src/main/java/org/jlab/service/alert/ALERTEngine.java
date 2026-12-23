@@ -60,6 +60,8 @@ import java.util.logging.Logger;
 
 
 import ai.djl.util.Pair;
+import org.jlab.detector.base.DetectorType;
+import org.jlab.detector.base.GeometryFactory;
 import org.jlab.rec.alert.AIPID.PrePIDResult;
 import org.jlab.rec.alert.AIPID.PIDResult;
 
@@ -142,11 +144,10 @@ public class ALERTEngine extends ReconstructionEngine {
 
     @Override
     public void detectorChanged(int run) {
-        DatabaseConstantProvider cp = new DatabaseConstantProvider(run, "default");
-        cp.loadTable("/geometry/alert/ahdc/layer_alignment");
-        cp.loadTable("/geometry/alert/ahdc/wire_alignment");
-        ATOF = (new AlertTOFFactory()).createDetectorCLAS(cp);
-        AHDC = (new AlertDCFactory()).createDetectorCLAS(cp);
+        ATOF = (new AlertTOFFactory()).createDetectorCLAS(
+                GeometryFactory.getConstants(DetectorType.ATOF, run, "default"));
+        AHDC = (new AlertDCFactory()).createDetectorCLAS(
+                GeometryFactory.getConstants(DetectorType.AHDC, run, "default"));
     }
 
     /** 
