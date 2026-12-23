@@ -13,7 +13,7 @@ public interface GFitConstants {
 	/** CCDB index depth of every table of the fit (as AHDCEngine and ATOFEngine request their tables). */
 	int DEPTH = 3;
 
-	/** beam position (x, y) in mm, AHDC frame; the offset of the AHDC in the lab is for data only. */
+	/** beam position (x, y) in mm, AHDC frame; the ALERT beam offset is added in data only. */
 	double[] beamXY(int run, boolean simulation);
 
 	/** ATOF position parameters and bar recalibration of run {@code run}; neutral values for a table the run does not have. */
