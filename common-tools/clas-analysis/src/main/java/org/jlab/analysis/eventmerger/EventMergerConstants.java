@@ -46,6 +46,13 @@ public class EventMergerConstants {
     // ATOF is merged only when named explicitly with -d, never through "ALL", so that the
     // default configuration is unchanged (AHDC, merged as waveforms only, is not in "ALL")
     public static final String[] EXPLICITDETECTORS = {"ATOF"};
+
+    // banks written by the AHDC, ATOF and ALERT services, removed when AHDC or ATOF is merged
+    static final String[] ALERTRECBANKS = {"ATOF::hits","ATOF::clusters",
+                                           "AHDC::hits","AHDC::preclusters","AHDC::clusters","AHDC::interclusters",
+                                           "AHDC::docaclusters","AHDC::track","AHDC::trackq","AHDC::gtrack",
+                                           "AHDC::kftrack","AHDC::kffit","AHDC::kfhits","AHDC::mc","AHDC::ai:prediction",
+                                           "ALERT::projections","ALERT::ai:projections","ALERT::ai:prepid","ALERT::ai:pid"};
                                                                                                   
     
     public EventMergerConstants() {

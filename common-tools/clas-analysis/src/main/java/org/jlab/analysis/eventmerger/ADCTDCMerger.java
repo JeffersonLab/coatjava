@@ -348,7 +348,8 @@ public class ADCTDCMerger {
      * Merge waveform banks (AHDC::wf) of the physics (MC) event and of the first background
      * event list, sample by sample:
      * - background row on a channel without signal row: appended after the signal rows,
-     *   shifted in time by the detector time shift (ns), see {@link WF#shift(double)};
+     *   shifted in time by the detector time shift (ns), see {@link WF#shift(double)}; a further
+     *   background row that overlaps it is added to it, see {@link WF#addBackgroundTail(WF, double)};
      * - signal row only: copied unchanged;
      * - signal and background row on the same channel: the signal row keeps its time window
      *   (time, timestamp) and the shifted background samples are added on top of the signal
@@ -370,22 +371,31 @@ public class ADCTDCMerger {
         if(event.hasBank(bank)) signal.addAll(readWFs(detector, event.getBank(bank)));
 
         List<DGTZ> merged = new ArrayList<>(signal);
-        // first row of each channel (MC rows stay first)
-        Map<Long,WF> channels = new HashMap<>();
-        for(WF wf : signal) channels.putIfAbsent(wf.channel(), wf);
+        // rows of each channel: the first signal row or, without signal, the background rows
+        Map<Long,List<WF>> channels = new HashMap<>();
+        for(WF wf : signal)
+            if(!wf.isBackground()) channels.putIfAbsent(wf.channel(), new ArrayList<>(List.of(wf)));
+        // background rows of an already merged event
+        for(WF wf : signal) {
+            if(!wf.isBackground()) continue;
+            wf.setDataBaseline(true);
+            channels.computeIfAbsent(wf.channel(), c -> new ArrayList<>()).add(wf);
+        }
         for(DataEvent bg : bgEvents[0]) {
             if(!bg.hasBank(bank))
                 continue;
             for(WF b : readWFs(detector, bg.getBank(bank))) {
                 if(layers!=null && !layers.contains(b.getLayer()))
                     continue;
-                long ch = b.channel();
-                WF s = channels.get(ch);
+                List<WF> rows = channels.computeIfAbsent(b.channel(), c -> new ArrayList<>());
                 b.markAsBackground();
+                WF s = null;
+                for(WF row : rows)
+                    if(s==null && (!row.isBackground() || row.overlaps(b, shift))) s = row;
                 if(s == null) {
                     if(shift != 0) b.shift(shift);
                     b.setDataBaseline(true);
-                    channels.put(ch, b);
+                    rows.add(b);
                     merged.add(b);
                 }
                 else if(!s.hasDataBaseline()) {
@@ -689,6 +699,22 @@ public class ADCTDCMerger {
         }
 
         /**
+         * @return lowest mean of NPED consecutive stored samples: the baseline, also for a
+         * waveform that starts on the tail of an earlier pulse
+         */
+        public double quietLevel() {
+            int n = this.storedSamples();
+            if(n<=NPED) return this.pedestal();
+            double min = Double.MAX_VALUE;
+            for(int i=0; i+NPED<=n; i++) {
+                double sum = 0;
+                for(int j=i; j<i+NPED; j++) sum += samples[j];
+                min = Math.min(min, sum/NPED);
+            }
+            return min;
+        }
+
+        /**
          * @return number of stored samples: index of the last non-zero sample + 1
          */
         public int storedSamples() {
@@ -733,48 +759,49 @@ public class ADCTDCMerger {
         }
 
         /**
+         * @param bg background waveform
+         * @param delta background time shift in ns
+         * @return true if stored samples of the two waveforms coincide in time
+         */
+        public boolean overlaps(WF bg, double delta) {
+            int k = this.sampleOffset(bg, delta);
+            return k < bg.storedSamples() && k + this.storedSamples() > 0;
+        }
+
+        /**
          * Add a background waveform on this (signal) waveform, keeping this time window:
-         * s[i] = s[i] - ped + s_bg[i+k], clipped to [0, ADCMAX], with ped the mean of the
-         * first NPED signal samples. Signal samples without a background sample in the window
-         * take the background pedestal instead of s_bg[i+k].
+         * s[i] = s[i] - ped + s_bg[i+k], with ped the mean of the first NPED signal samples.
          * @param bg background waveform
          * @param delta background time shift in ns
          */
         public void addBackground(WF bg, double delta) {
-            double pedQuiet = bg.pedestal();
-            int    k     = this.sampleOffset(bg, delta);
-            double ped   = this.pedestal();
-            int    nSig  = this.storedSamples();
-            int    nBg   = bg.storedSamples();
-            for(int i=0; i<nSig; i++) {
-                int j = i + k;
-                double bgValue = (j>=0 && j<nBg) ? bg.samples[j] : pedQuiet;
-                long value = Math.round(samples[i] - ped + bgValue);
-                value = Math.max(0, Math.min(ADCMAX, value));
-                samples[i] = (short) value;
-            }
+            this.addSamples(bg, delta, this.pedestal());
         }
 
         /**
          * Superpose an additional background waveform on a waveform that already holds one
-         * background baseline: s[i] += s_bg[i+k] - ped_bg, clipped to [0, ADCMAX], with ped_bg
-         * the mean of the first NPED background samples.
+         * background baseline: s[i] = s[i] - base + s_bg[i+k], with base the quiet level of the
+         * additional background waveform, see {@link #quietLevel()}.
          * @param bg background waveform
          * @param delta background time shift in ns
          */
         public void addBackgroundTail(WF bg, double delta) {
-            double pedQuiet = bg.pedestal();
+            this.addSamples(bg, delta, bg.quietLevel());
+        }
+
+        /**
+         * s[i] = s[i] - base + s_bg[i+k], clipped to [0, ADCMAX]. Outside the stored background
+         * samples the nearest one is held, so that no step is added at either end of the
+         * background waveform.
+         */
+        private void addSamples(WF bg, double delta, double base) {
             int k    = this.sampleOffset(bg, delta);
             int nSig = this.storedSamples();
-            int nBg  = bg.storedSamples();
+            int last = Math.max(0, bg.storedSamples()-1);
             for(int i=0; i<nSig; i++) {
-                int j = i + k;
-                if(j>=0 && j<nBg) {
-                    double excess = bg.samples[j] - pedQuiet;
-                    long value = Math.round(samples[i] + excess);
-                    value = Math.max(0, Math.min(ADCMAX, value));
-                    samples[i] = (short) value;
-                }
+                int j = Math.max(0, Math.min(last, i+k));
+                long value = Math.round(samples[i] - base + bg.samples[j]);
+                samples[i] = (short) Math.max(0, Math.min(ADCMAX, value));
             }
         }
 

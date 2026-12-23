@@ -11,6 +11,7 @@ import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.hipo.HipoDataBank;
 import org.jlab.io.hipo.HipoDataEvent;
+import org.jlab.io.hipo.HipoDataSource;
 import org.jlab.io.hipo.HipoDataSync;
 import org.jlab.jnp.hipo4.data.Bank;
 import org.jlab.jnp.hipo4.data.Event;
@@ -18,6 +19,7 @@ import org.jlab.jnp.hipo4.data.Schema;
 import org.jlab.jnp.hipo4.data.SchemaFactory;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -278,9 +280,9 @@ public class AlertMergerTest {
         assertEquals(1, out.rows());
         assertEquals(0, out.getInt("time", 0));
         assertEquals(mcTs, out.getLong("timestamp", 0));
-        double pedMc = 100.75, pedBg = (300+301+302+303)/4.0;
+        double pedMc = 100.75;
         for(int i=0; i<NS; i++) {
-            double b = (i+1<NS) ? bgs[i+1] : pedBg;
+            double b = bgs[Math.min(i+1, NS-1)];
             long expected = Math.max(0, Math.min(4095, Math.round(mcs[i] - pedMc + b)));
             assertEquals("sample " + i, expected, out.getShort("s"+(i+1), 0));
         }
@@ -477,51 +479,249 @@ public class AlertMergerTest {
         assertEquals(1, out.rows());
         assertEquals(267 + 40 + 25, out.getShort("s13", 0));
         assertEquals(800 - 302 + 267, out.getShort("s9", 0));
-        // Samples 21..25 (1-based) exceed nBg1/nBg2 but are <= nSig: must receive the bg pedestal 267 (no negative dip)
+        // Samples 21..25 (1-based) exceed nBg1/nBg2 but are <= nSig: must hold the last bg sample 267 (no negative dip)
         assertEquals(267, out.getShort("s24", 0));
         // Samples 26..30 (1-based) exceed nSig=25: trailing padded zeros remain untouched at 0
         assertEquals(0, out.getShort("s26", 0));
         assertEquals(0, out.getShort("s30", 0));
     }
 
-    /** All 14 stale AHDC/ALERT downstream banks and 2 ATOF downstream banks are stripped while AHDC::wf and ATOF::tdc survive */
+    /** merging AHDC or ATOF removes every reconstructed ALERT bank; AHDC::adc is removed only with AHDC */
     @Test
     public void staleBanksRemoved() {
-        String[] ahdcStale = {
-            "AHDC::adc", "AHDC::hits", "AHDC::preclusters", "AHDC::clusters",
-            "AHDC::interclusters", "AHDC::docaclusters", "AHDC::track", "AHDC::kftrack",
-            "AHDC::mc", "AHDC::ai:prediction",
-            "ALERT::projections", "ALERT::ai:pid", "ALERT::ai:prepid", "ALERT::ai:projections"
-        };
-        String[] atofStale = {"ATOF::hits", "ATOF::clusters"};
+        for (String det : new String[]{"AHDC", "ATOF"}) {
+            DataEvent mc = newEvent();
+            appendWF(mc, MC_CHAN, MC_TS, MC_TIME, mcSamples());
+            appendATOF(mc, new int[][]{{1,0,10,0,1000,500,3}});
+            mc.appendBank(mc.createBank("AHDC::adc", 1));
+            for (String b : EventMergerConstants.ALERTRECBANKS)
+                if (schema.hasSchema(b)) mc.appendBank(mc.createBank(b, 1));
+            assertTrue(mc.hasBank("AHDC::kftrack") && mc.hasBank("ATOF::hits") && mc.hasBank("ALERT::projections"));
 
+            merger(false, true, det).mergeEvents(mc, Arrays.asList(newEvent(), newEvent()));
+
+            assertEquals(3, mc.getBank("AHDC::wf").rows());
+            assertEquals(1, mc.getBank("ATOF::tdc").rows());
+            for (String b : EventMergerConstants.ALERTRECBANKS) assertFalse(det + " kept " + b, mc.hasBank(b));
+            assertEquals(det.equals("ATOF"), mc.hasBank("AHDC::adc"));
+        }
+    }
+
+    /** AHDC::adc stays when the merged event has no AHDC::wf to rebuild it from */
+    @Test
+    public void adcKeptWithoutWaveforms() {
         DataEvent mc = newEvent();
-        appendWF(mc, MC_CHAN, MC_TS, MC_TIME, mcSamples());
-        appendATOF(mc, new int[][]{{1,0,10,0,1000,500,3}});
-        for (String b : ahdcStale) {
-            assertTrue("schema missing for " + b, schema.hasSchema(b));
-            mc.appendBank(mc.createBank(b, 1));
-            assertTrue("failed to append " + b, mc.hasBank(b));
-        }
-        for (String b : atofStale) {
-            assertTrue("schema missing for " + b, schema.hasSchema(b));
-            mc.appendBank(mc.createBank(b, 1));
-            assertTrue("failed to append " + b, mc.hasBank(b));
-        }
+        mc.appendBank(mc.createBank("AHDC::adc", 2));
+        merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(newEvent(), newEvent()));
+        assertFalse(mc.hasBank("AHDC::wf"));
+        assertEquals(2, mc.getBank("AHDC::adc").rows());
 
         DataEvent bg = newEvent();
-        appendWF(bg, new int[][]{{1,31,2,0}}, new long[]{0L}, new int[]{0}, new int[][]{flat(267)});
-        appendATOF(bg, new int[][]{{2,0,1,0,1200,400,1}});
+        appendWF(bg, new int[][]{{1,31,2,0}}, new long[]{0}, new int[]{0}, new int[][]{flat(267)});
+        merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(bg, newEvent()));
+        assertEquals(1, mc.getBank("AHDC::wf").rows());
+        assertFalse(mc.hasBank("AHDC::adc"));
+    }
 
-        EventMerger merger = merger(false, true, "AHDC", "ATOF");
-        merger.mergeEvents(mc, Arrays.asList(bg, newEvent()));
+    // ---------------------------------------------------------------- background row edges
 
-        assertTrue(mc.hasBank("AHDC::wf"));
-        assertTrue(mc.hasBank("ATOF::tdc"));
-        assertEquals(4, mc.getBank("AHDC::wf").rows());
-        assertEquals(2, mc.getBank("ATOF::tdc").rows());
-        for (String b : ahdcStale) assertFalse("stale bank not stripped: " + b, mc.hasBank(b));
-        for (String b : atofStale) assertFalse("stale bank not stripped: " + b, mc.hasBank(b));
+    private static final int NW = 20;    // stored samples, the rest are padding zeros
+
+    /** NW stored samples at ped, with v[i] added to sample first+i */
+    private static int[] row(int ped, int first, int... v) {
+        int[] s = new int[NS];
+        Arrays.fill(s, 0, NW, ped);
+        for(int i=0; i<v.length; i++) s[first+i] += v[i];
+        return s;
+    }
+
+    private static final int[] PULSE = {200, 700, 1000, 900, 700, 450, 250, 100};
+    private static final int[] TAIL  = {1000, 750, 500, 300, 150, 50};
+
+    /** merge background rows (one per background event) at the given sample times on one wire */
+    private static DataEvent mergeWire(int[] signal, int[] times, int[]... bgs) {
+        DataEvent mc = newEvent();
+        appendWF(mc, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{signal});
+        DataEvent[] events = new DataEvent[2*bgs.length];
+        for(int i=0; i<events.length; i++) events[i] = newEvent();
+        for(int i=0; i<bgs.length; i++)
+            appendWF(events[i], new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{times[i]}, new int[][]{bgs[i]});
+        merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(events));
+        return mc;
+    }
+
+    private static int[] samples(DataEvent event, int r) {
+        int[] s = new int[NS];
+        for(int i=0; i<NS; i++) s[i] = event.getBank("AHDC::wf").getShort("s"+(i+1), r);
+        return s;
+    }
+
+    /** background row starts on a pulse tail and ends before the signal row: no step after its last sample */
+    @Test
+    public void backgroundEndsBeforeSignal() {
+        int[] mc = row(300, 4, PULSE), bg = row(260, 0, TAIL);
+        DataEvent event = mergeWire(mc, new int[]{-6}, bg);    // k = 6
+        int[] out = samples(event, 0);
+        for(int i=0; i<NW; i++)
+            assertEquals("sample " + i, mc[i] - 300 + bg[Math.min(i+6, NW-1)], out[i]);
+        // the extracted pulse is the simulated one
+        DataEvent ref = newEvent();
+        appendWF(ref, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{mc});
+        new ModeAHDC().update(NS, null, ref, "AHDC::wf", "AHDC::adc");
+        new ModeAHDC().update(NS, null, event, "AHDC::wf", "AHDC::adc");
+        for(String column : new String[]{"ADC", "leadingEdgeTime", "timeOverThreshold", "wfType"})
+            assertEquals(column, ((HipoDataBank) ref.getBank("AHDC::adc")).getBank().getValue(column, 0),
+                                 ((HipoDataBank) event.getBank("AHDC::adc")).getBank().getValue(column, 0), 1e-3);
+    }
+
+    /** background row starts on a pulse tail after the signal row begins: its first sample is held before it */
+    @Test
+    public void backgroundStartsAfterSignal() {
+        int[] mc = row(300, 10, PULSE), bg = row(260, 0, TAIL);
+        int[] out = samples(mergeWire(mc, new int[]{5}, bg), 0);    // k = -5
+        for(int i=0; i<NW; i++)
+            assertEquals("sample " + i, mc[i] - 300 + bg[Math.max(i-5, 0)], out[i]);
+    }
+
+    /** -x 2: a second background row that starts on a pulse tail adds the tail, without steps or holes */
+    @Test
+    public void secondBackgroundStartsHigh() {
+        int[] mc = row(300, 8, PULSE), bg1 = row(260, 0), bg2 = row(270, 0, TAIL);
+        for(int time : new int[]{0, -6, 5}) {
+            int[] out = samples(mergeWire(mc, new int[]{0, time}, bg1, bg2), 0);
+            for(int i=0; i<NW; i++) {
+                int j = Math.max(0, Math.min(NW-1, i-time));
+                assertEquals("time " + time + " sample " + i, mc[i] - 300 + 260 + bg2[j] - 270, out[i]);
+            }
+        }
+    }
+
+    /** -x 2: the sum is clipped to [0, 4095] */
+    @Test
+    public void clippingWithTwoBackgrounds() {
+        int[] mc = row(300, 8, 3000), bg1 = row(260, 8, 700), bg2 = row(270, 8, 700);
+        mc[12]  = 200;
+        bg1[12] = 0;
+        int[] out = samples(mergeWire(mc, new int[]{0, 0}, bg1, bg2), 0);
+        assertEquals(4095, out[8]);
+        assertEquals(260, out[7]);
+        assertEquals(0, out[12]);
+    }
+
+    /** the 8 ns phases enter the sample offset with the right sign */
+    @Test
+    public void sharedWireDifferentPhases() {
+        int[] bg = row(260, 0);
+        bg[9] = 660;
+        // signal sampled 40 ns later than the background: signal sample 8 is nearest to background sample 9
+        for(int[] c : new int[][]{{5, 0, 8}, {0, 5, 10}}) {
+            DataEvent mc = newEvent(), b = newEvent();
+            appendWF(mc, new int[][]{{1,11,5,0}}, new long[]{c[0]}, new int[]{0}, new int[][]{row(300, 0)});
+            appendWF(b,  new int[][]{{1,11,5,0}}, new long[]{c[1]}, new int[]{0}, new int[][]{bg});
+            merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(b, newEvent()));
+            for(int i=0; i<NW; i++) assertEquals(i==c[2] ? 660 : 260, samples(mc, 0)[i]);
+        }
+    }
+
+    /** two signal rows on one wire are both kept in place, the background is added to the first */
+    @Test
+    public void repeatedSignalRows() {
+        DataEvent mc = newEvent(), bg = newEvent();
+        appendWF(mc, new int[][]{{1,11,5,0},{1,11,5,0}}, new long[]{0,0}, new int[]{0,0},
+                 new int[][]{row(300, 8, PULSE), row(310, 9, PULSE)});
+        appendWF(bg, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{row(260, 0)});
+        merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(bg, newEvent()));
+        assertEquals(2, mc.getBank("AHDC::wf").rows());
+        assertArrayEquals(row(260, 8, PULSE), samples(mc, 0));
+        assertArrayEquals(row(310, 9, PULSE), samples(mc, 1));
+    }
+
+    /** two separate background pulses on a wire without signal stay two rows; -x 2 adds to the one it overlaps */
+    @Test
+    public void repeatedBackgroundRows() {
+        int[] early = new int[NS], late = new int[NS], other = new int[NS];
+        for(int i=0; i<8; i++) {
+            early[i] = 260 + PULSE[i];
+            late[i]  = 265 + PULSE[7-i];
+            other[i] = 270 + (i==4 ? 400 : 0);
+        }
+        int[][] wire = {{1,31,2,0},{1,31,2,0}};
+        for(double shift : new double[]{0, -96}) {
+            DataEvent mc = newEvent(), bg1 = newEvent(), bg2 = newEvent();
+            appendWF(mc, MC_CHAN, MC_TS, MC_TIME, mcSamples());
+            appendWF(bg1, wire, new long[]{0,0}, new int[]{0,12}, new int[][]{early, late});
+            appendWF(bg2, new int[][]{wire[0]}, new long[]{0}, new int[]{12}, new int[][]{other});
+            EventMerger merger = merger(false, true, "AHDC");
+            merger.setTimeShift(DetectorType.AHDC, shift);
+            merger.mergeEvents(mc, Arrays.asList(bg1, bg2, newEvent(), newEvent()));
+            DataBank out = mc.getBank("AHDC::wf");
+            int n = (int) (shift/48);
+            assertEquals(5, out.rows());
+            assertEquals(n, out.getInt("time", 3));
+            assertEquals(12+n, out.getInt("time", 4));
+            assertArrayEquals(early, samples(mc, 3));
+            int[] sum = late.clone();
+            sum[4] += 400;
+            assertArrayEquals(sum, samples(mc, 4));
+
+            // merging again into the merged event gives the same as one more background event
+            DataEvent bg3 = newEvent();
+            appendWF(bg3, new int[][]{wire[0]}, new long[]{0}, new int[]{12}, new int[][]{other});
+            merger.mergeEvents(mc, Arrays.asList(bg3, newEvent()));
+            sum[4] += 400;
+            assertEquals(5, mc.getBank("AHDC::wf").rows());
+            assertArrayEquals(early, samples(mc, 3));
+            assertArrayEquals(sum, samples(mc, 4));
+        }
+    }
+
+    /** background rows outside the selected layers are not merged */
+    @Test
+    public void layerFilter() {
+        DataEvent mc = newEvent(), bg = newEvent();
+        appendWF(mc, MC_CHAN, MC_TS, MC_TIME, mcSamples());
+        appendWF(bg, new int[][]{{1,21,7,0},{1,11,9,0},{1,31,2,0}}, new long[]{0,0,0}, new int[]{0,0,0},
+                 new int[][]{flat(300), flat(300), flat(300)});
+        ADCTDCMerger m = new ADCTDCMerger(new EventMergerConstants(), mc, Arrays.asList(bg));
+        DataBank out = m.mergeWFs(DetectorType.AHDC, Arrays.asList(11), Arrays.asList("AHDC::wf"));
+        assertEquals(4, out.rows());
+        assertSameRow(((HipoDataBank) mc.getBank("AHDC::wf")).getBank(), 1, ((HipoDataBank) out).getBank(), 1);
+        assertEquals(11, out.getByte("layer", 3));
+        assertEquals(9,  out.getShort("component", 3));
+    }
+
+    /** -atofShift and -ahdcShift given on the command line move the background later */
+    @Test
+    public void shiftsFromCommandLine() throws Exception {
+        Path tmp = Files.createTempDirectory("alert-merger-test-");
+        try {
+            DataEvent mc = newEvent(), bg = newEvent();
+            appendATOF(mc, new int[][]{{1,0,10,0,1000,500,3}});
+            appendWF(mc, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{row(300, 0)});
+            appendATOF(bg, new int[][]{{2,0,10,0,2000,300,1}});
+            appendWF(bg, new int[][]{{1,31,2,0}}, new long[]{0}, new int[]{0}, new int[][]{row(260, 0)});
+            String[] files = {tmp.resolve("mc.hipo").toString(), tmp.resolve("bg.hipo").toString()};
+            for(int f=0; f<2; f++) {
+                HipoDataSync w = new HipoDataSync(schema);
+                w.open(files[f]);
+                w.writeEvent(f==0 ? mc : bg);
+                if(f==1) w.writeEvent(newEvent());
+                w.close();
+            }
+            String out = tmp.resolve("out.hipo").toString();
+            EventMerger.main(new String[]{"-i", files[0], "-o", out, "-d", "AHDC,ATOF",
+                                          "-atofShift", "400", "-ahdcShift", "96", files[1]});
+            HipoDataSource r = new HipoDataSource();
+            r.open(out);
+            DataEvent merged = r.getNextEvent();
+            r.close();
+            assertEquals(1000, merged.getBank("ATOF::tdc").getInt("TDC", 0));
+            assertEquals(2400, merged.getBank("ATOF::tdc").getInt("TDC", 1));
+            assertEquals(0, merged.getBank("AHDC::wf").getInt("time", 0));
+            assertEquals(2, merged.getBank("AHDC::wf").getInt("time", 1));
+        } finally {
+            Files.walk(tmp).sorted((a, b) -> b.compareTo(a)).forEach(p -> p.toFile().delete());
+        }
     }
 
     /** -d FTOF,ECAL: the merger fetches 2*scale background events per signal event (bg1 and bg2 halves) */
