@@ -13,7 +13,7 @@ public class WireList extends ArrayList<Integer> {
 	
 	//the number of wires
 	private int _numWires;
-	private byte counts[];
+	private int counts[];
 	private double _avgWire = Double.NaN;
 	
 	/**
@@ -22,7 +22,7 @@ public class WireList extends ArrayList<Integer> {
 	public WireList(int numWires) {
 		super();
 		_numWires = numWires;
-		counts = new byte[numWires];
+		counts = new int[numWires];
 	}
 		
 	public void sort() {
