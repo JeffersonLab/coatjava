@@ -606,11 +606,11 @@ public class CodaDecoders {
 
                                 s = (int)Math.floor( b * 8./12. );
                                 if( b%3 != 1) {
-                                    samples[s] += (short)data;
+                                    samples[s] = (short) (samples[s] + data);
                                 }
                                 else {
-                                    samples[s] += (data&0x000F)<<8;
-                                    if( s+1 < nSamples ) samples[s+1] += ((data&0x00F0)>>4)<<8;
+                                    samples[s] = (short) (samples[s] + ((data&0x000F)<<8));
+                                    if( s+1 < nSamples ) samples[s+1] = (short) (samples[s+1] + (((data&0x00F0)>>4)<<8));
                                 }
                             }
                             i++;
