@@ -13,24 +13,24 @@ public class ExtendedFADCMultiFitter implements IFADCFitter {
     public ExtendedFADCMultiFitter(){}
     
     @Override
-    public Peak[] fit(int nsa, int nsb, int tet, int pedr, short[] pulse) {
+    public Peak[] fit(int nsa, int nsb, int tet, int ped, short[] pulse) {
 
         if (pulse.length < PED_BIN2+1) return new Peak[]{};
 
-        int ped, pedsum=0;
         double baseline, rms=0;
 
-        if (pedr != 0) {
+        if (ped != 0) {
             // user-defined pedestal:
-            baseline = ped = pedr;
+            baseline = ped;
         }
         else {
             // calculate pedestal:
+            baseline = 0;
             for (int bin = PED_BIN1+1; bin < PED_BIN2+1; bin++) {
-                pedsum += pulse[bin];
+                baseline += pulse[bin];
                 rms  += pulse[bin] * pulse[bin];
             }
-            baseline = ((double) pedsum) / (PED_BIN2 - PED_BIN1);
+            baseline /= (PED_BIN2 - PED_BIN1);
             ped = (int)baseline;
             rms = Math.sqrt(rms / (PED_BIN2 - PED_BIN1) - baseline * baseline);
         }
@@ -115,11 +115,11 @@ public class ExtendedFADCMultiFitter implements IFADCFitter {
     }
 
     // New intercace:
-    public Peek[] fiit(int nsa, int nsb, float tet, float ped, short[] pulse) {
+    public Peek[] fiit(int nsa, int nsb, int tet, int ped, short[] pulse) {
 
         if (pulse.length < PED_BIN2+1) return new Peek[]{};
 
-        double baseline = 0;
+        float baseline = 0;
         
         if (ped != 0) {
             // user-defined pedestal:
@@ -195,7 +195,7 @@ public class ExtendedFADCMultiFitter implements IFADCFitter {
                         }
                       
                         // add the new hit:
-                        hits.add(new Peek(t0,adc,ped,width,tmax,adcmax));
+                        hits.add(new Peek(t0,adc,baseline,width,tmax,adcmax));
 
                         // move search bin forward:
                         crossBin += holdoff;
@@ -210,7 +210,7 @@ public class ExtendedFADCMultiFitter implements IFADCFitter {
         }
 
         // if there's none, add one for just the pedestal:
-        if (hits.isEmpty()) hits.add(new Peek(0,0,ped,0,0,0));
+        if (hits.isEmpty()) hits.add(new Peek(0,0,baseline,0,0,0));
 
         return hits.stream().toArray(Peek[]::new);
     }
