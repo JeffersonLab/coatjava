@@ -39,22 +39,35 @@ public class KFitter {
 	}
 
 	public void predict(KFHit hit, boolean direction) throws Exception {
+		requireFiniteVector(stateEstimation, "state before predict");
+		requireFiniteMatrix(errorCovariance, "covariance before predict");
+		requireFiniteMomentum(stateEstimation, "momentum before predict");
+		requireFiniteArray(stepper.y, "stepper state before predict");
+		double p0 = Math.sqrt(stepper.y[3] * stepper.y[3] + stepper.y[4] * stepper.y[4] + stepper.y[5] * stepper.y[5]);
+		if (!Double.isFinite(p0) || p0 <= 1e-9) {
+			throw new IllegalStateException("degenerate stepper momentum before predict: p=" + p0);
+		}
+
 		// Initialization
 		stepper.initialize(direction);
 		Stepper stepper1 = new Stepper(stepper.y);
 		stepper1.initialize(direction);
 
 		// project the state estimation ahead (a priori state) : xHat(k)- = f(xHat(k-1))
-		stateEstimation = propagator.f(stepper, hit, materialHashMap);
-
-		// project the covariance matrix ahead
-		RealMatrix transitionMatrix  = F(hit, stepper1);
-		RealMatrix transitionMatrixT = transitionMatrix.transpose();
+		RealVector nextState = propagator.f(stepper, hit, materialHashMap);
+		requireFiniteVector(nextState, "state after propagate in predict");
+		requireFiniteArray(stepper.y, "stepper state after propagate in predict");
 
 		double px            = Math.abs(stepper.y[3]);
 		double py            = Math.abs(stepper.y[4]);
 		double pz            = Math.abs(stepper.y[5]);
 		double p             = Math.sqrt(px * px + py * py + pz * pz);
+		if (!Double.isFinite(p) || p <= 1e-9) {
+			throw new IllegalStateException("degenerate momentum in predict: p=" + p);
+		}
+		if (stepper.material == null) {
+			throw new IllegalStateException("null material in predict");
+		}
 		double mass          = proton_mass_c2;
 		double kineticEnergy = Math.sqrt(mass * mass + p * p) - mass;
 
@@ -65,6 +78,9 @@ public class KFitter {
 		double gam   = tau + 1.0;
 		double bg2   = tau * (tau + 2.0);
 		double beta2 = bg2 / (gam * gam);
+		if (!Double.isFinite(beta2) || beta2 <= 0.0) {
+			throw new IllegalStateException("non-positive beta2 in predict: beta2=" + beta2);
+		}
 
 		double s  = stepper.s;
 		double E  = Math.sqrt(p * p + mass * mass);
@@ -72,7 +88,11 @@ public class KFitter {
 
 		double K           = 0.000307075;
 		double sigma2_dE   = stepper.material.getDensity() * K * stepper.material.getZoverA() / beta2 * tmax * s / 10 * (1.0 - beta2 / 2) * 1000 * 1000;//in MeV^2
-		double dp_prim_ddE = (E + dE) / Math.sqrt((E + dE) * (E + dE) - mass * mass);
+		double radArg      = (E + dE) * (E + dE) - mass * mass;
+		if (!Double.isFinite(sigma2_dE) || sigma2_dE < 0.0 || !Double.isFinite(radArg) || radArg <= 0.0) {
+			throw new IllegalStateException("non-finite energy-loss straggling in predict");
+		}
+		double dp_prim_ddE = (E + dE) / Math.sqrt(radArg);
 		double sigma2_px   = Math.pow(px / p, 2) * Math.pow(dp_prim_ddE, 2) * sigma2_dE;
 		double sigma2_py   = Math.pow(py / p, 2) * Math.pow(dp_prim_ddE, 2) * sigma2_dE;
 		double sigma2_pz   = Math.pow(pz / p, 2) * Math.pow(dp_prim_ddE, 2) * sigma2_dE;
@@ -80,39 +100,115 @@ public class KFitter {
 		double std = 1;
 		RealMatrix processNoise = MatrixUtils.createRealMatrix(new double[][]{
 				{0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, std * sigma2_px, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0, std * sigma2_py, 0.0}, {0.0, 0.0, 0.0, 0.0, 0.0, std * sigma2_pz}});
+		requireFiniteMatrix(processNoise, "process noise in predict");
+
+		// project the covariance matrix ahead
+		RealMatrix transitionMatrix  = F(hit, stepper1);
+		requireFiniteMatrix(transitionMatrix, "transition matrix in predict");
+		RealMatrix transitionMatrixT = transitionMatrix.transpose();
 
 		// project the error covariance ahead P(k)- = F * P(k-1) * F' + Q
-		errorCovariance = (transitionMatrix.multiply(errorCovariance.multiply(transitionMatrixT))).add(processNoise);
+		RealMatrix nextCovariance = (transitionMatrix.multiply(errorCovariance.multiply(transitionMatrixT))).add(processNoise);
+		requireFiniteMatrix(nextCovariance, "covariance after predict");
+		stateEstimation = nextState;
+		errorCovariance = nextCovariance;
 	}
 
 	public void correct(KFHit hit) {
+		requireFiniteVector(stateEstimation, "state before correct");
+		requireFiniteMatrix(errorCovariance, "covariance before correct");
+		requireFiniteMomentum(stateEstimation, "momentum before correct");
 
 		RealMatrix measurementNoise = hit.getMeasurementNoiseMatrix();
+		requireFiniteMatrix(measurementNoise, "measurement noise in correct");
 		RealMatrix measurementMatrix = hit.getProjectionMatrix(stateEstimation);
+		requireFiniteMatrix(measurementMatrix, "projection matrix in correct");
 		RealMatrix measurementMatrixT = measurementMatrix.transpose();
 
 		// S = H * P(k) * H' + R
 		RealMatrix S = measurementMatrix.multiply(errorCovariance).multiply(measurementMatrixT).add(measurementNoise);
+		requireFiniteMatrix(S, "innovation covariance in correct");
 
 		// Inn = z(k) - h(xHat(k)-)
 		RealVector innovation = hit.getInnovationVector(stateEstimation);
+		requireFiniteVector(innovation, "innovation in correct");
 
-		double chi2inc = innovation.dotProduct(MatrixUtils.inverse(S).operate(innovation));
-		chi2 += chi2inc;
+		RealMatrix sInv = MatrixUtils.inverse(S);
+		requireFiniteMatrix(sInv, "inverse innovation covariance in correct");
+		double chi2inc = innovation.dotProduct(sInv.operate(innovation));
+		if (!Double.isFinite(chi2inc)) {
+			throw new IllegalStateException("non-finite chi2 increment in correct");
+		}
 
-		RealMatrix kalmanGain = errorCovariance.multiply(measurementMatrixT).multiply(MatrixUtils.inverse(S));
+		RealMatrix kalmanGain = errorCovariance.multiply(measurementMatrixT).multiply(sInv);
+		requireFiniteMatrix(kalmanGain, "Kalman gain in correct");
 
 		// update estimate with measurement z(k) xHat(k) = xHat(k)- + K * Inn
-		stateEstimation = stateEstimation.add(kalmanGain.operate(innovation));
+		RealVector nextState = stateEstimation.add(kalmanGain.operate(innovation));
+		requireFiniteVector(nextState, "non-finite state after update: " + hit.getClass().getSimpleName());
+		requireFiniteMomentum(nextState, "degenerate momentum after update: " + hit.getClass().getSimpleName());
 		// update covariance of prediction error P(k) = (I - K * H) * P(k)-
 		// The Joseph's form is numerically more stable P(k) = (I - K * H) * P(k)- (I - K * H)' - H*R*K'
 		RealMatrix identity = MatrixUtils.createRealIdentityMatrix(kalmanGain.getRowDimension());
 		// Numerically more stable !!
 		RealMatrix tmpMatrix = identity.subtract(kalmanGain.multiply(measurementMatrix));
-		errorCovariance = tmpMatrix.multiply(errorCovariance.multiply(tmpMatrix.transpose())).add(kalmanGain.multiply(measurementNoise.multiply(kalmanGain.transpose())));
-		
+		RealMatrix nextCov = tmpMatrix.multiply(errorCovariance.multiply(tmpMatrix.transpose())).add(kalmanGain.multiply(measurementNoise.multiply(kalmanGain.transpose())));
+		requireFiniteMatrix(nextCov, "non-finite covariance after update: " + hit.getClass().getSimpleName());
+
+		chi2 += chi2inc;
+		stateEstimation = nextState;
+		errorCovariance = nextCov;
+
 		// Give back to the stepper the new stateEstimation
 		stepper.y = stateEstimation.toArray();
+	}
+
+	private static void requireFiniteVector(RealVector v, String context) {
+		if (v == null) {
+			throw new IllegalStateException("null vector: " + context);
+		}
+		for (int i = 0; i < v.getDimension(); i++) {
+			if (!Double.isFinite(v.getEntry(i))) {
+				throw new IllegalStateException("non-finite entry in " + context + " at index " + i);
+			}
+		}
+	}
+
+	private static void requireFiniteMatrix(RealMatrix m, String context) {
+		if (m == null) {
+			throw new IllegalStateException("null matrix: " + context);
+		}
+		for (int i = 0; i < m.getRowDimension(); i++) {
+			for (int j = 0; j < m.getColumnDimension(); j++) {
+				if (!Double.isFinite(m.getEntry(i, j))) {
+					throw new IllegalStateException("non-finite entry in " + context + " at (" + i + "," + j + ")");
+				}
+			}
+		}
+	}
+
+	private static void requireFiniteArray(double[] arr, String context) {
+		if (arr == null) {
+			throw new IllegalStateException("null array: " + context);
+		}
+		for (int i = 0; i < arr.length; i++) {
+			if (!Double.isFinite(arr[i])) {
+				throw new IllegalStateException("non-finite entry in " + context + " at index " + i);
+			}
+		}
+	}
+
+	private static void requireFiniteMomentum(RealVector state, String context) {
+		if (state == null || state.getDimension() < 6) {
+			throw new IllegalStateException("invalid state dimension in " + context);
+		}
+		double px = state.getEntry(3);
+		double py = state.getEntry(4);
+		double pz = state.getEntry(5);
+		double p = Math.sqrt(px * px + py * py + pz * pz);
+		if (!Double.isFinite(p) || p <= 1e-9) {
+			throw new IllegalStateException("degenerate momentum in " + context + ": p=" + p);
+		}
 	}
 
 	// specific to AHDC hits
