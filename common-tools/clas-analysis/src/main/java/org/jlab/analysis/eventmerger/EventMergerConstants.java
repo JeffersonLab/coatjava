@@ -37,7 +37,22 @@ public class EventMergerConstants {
     
     public static final String[] ADCDETECTORS = {"BAND","BMT", "BST","CND","CTOF","ECAL","FMT","FTCAL",
                                                   "FTHODO","FTOF","FTTRK","HTCC","LTCC","URWT"};
-    public static final String[] TDCDETECTORS = {"BAND","CND","CTOF","DC","ECAL","FTOF"};
+    public static final String[] TDCDETECTORS = {"BAND","CND","CTOF","DC","ECAL","FTOF","ATOF"};
+
+    // waveform-level merging (sample-by-sample sum), used for AHDC::wf
+    public static final String[] WFBANKTYPES  = {"wf"};
+    public static final String[] WFDETECTORS  = {"AHDC"};
+
+    // ATOF is merged only when named explicitly with -d, never through "ALL", so that the
+    // default configuration is unchanged (AHDC, merged as waveforms only, is not in "ALL")
+    public static final String[] EXPLICITDETECTORS = {"ATOF"};
+
+    // banks written by the AHDC, ATOF and ALERT services, removed when AHDC or ATOF is merged
+    static final String[] ALERTRECBANKS = {"ATOF::hits","ATOF::clusters",
+                                           "AHDC::hits","AHDC::preclusters","AHDC::clusters","AHDC::interclusters",
+                                           "AHDC::docaclusters","AHDC::track","AHDC::trackq","AHDC::gtrack",
+                                           "AHDC::kftrack","AHDC::kffit","AHDC::kfhits","AHDC::mc","AHDC::ai:prediction",
+                                           "ALERT::projections","ALERT::ai:projections","ALERT::ai:prepid","ALERT::ai:pid"};
                                                                                                   
     
     public EventMergerConstants() {
@@ -72,18 +87,30 @@ public class EventMergerConstants {
         setDouble(DetectorType.CTOF,EventMergerEnum.TDC_CONV,  0.02345);
         setDouble(DetectorType.CND, EventMergerEnum.TDC_CONV,  0.02345);
         setDouble(DetectorType.BAND,EventMergerEnum.TDC_CONV,  0.02345);
+        setDouble(DetectorType.ATOF,EventMergerEnum.TDC_CONV,  0.015625);
         setInt(DetectorType.DC,   EventMergerEnum.MERGE_SIZE, 2);
         setInt(DetectorType.FTOF, EventMergerEnum.MERGE_SIZE, 1);
         setInt(DetectorType.ECAL, EventMergerEnum.MERGE_SIZE, 1);
         setInt(DetectorType.CTOF, EventMergerEnum.MERGE_SIZE, 1);
         setInt(DetectorType.CND,  EventMergerEnum.MERGE_SIZE, 1);
         setInt(DetectorType.BAND, EventMergerEnum.MERGE_SIZE, 1);
+        setInt(DetectorType.ATOF, EventMergerEnum.MERGE_SIZE, 1);
         
         // initialize manager
         manager.setVariation("default");
         manager.init(Arrays.asList(tableNames));
     }
     
+    /**
+     * @param detector detector type
+     * @return true if the detector is merged only when explicitly selected (not by "ALL")
+     */
+    public static boolean isExplicitOnly(DetectorType detector) {
+        for(String d : EXPLICITDETECTORS)
+            if(DetectorType.getType(d)==detector) return true;
+        return false;
+    }
+
      private void setTable(DetectorType detector, EventMergerEnum key, String path) {
         if (!tables.containsKey(detector)) tables.put(detector,new HashMap<>());
         tables.get(detector).put(key,path);

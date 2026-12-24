@@ -7,6 +7,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jlab.analysis.eventmerger.EventMerger;
 import org.jlab.clas.reco.ReconstructionEngine;
+import org.jlab.detector.base.DetectorType;
 import org.jlab.io.base.DataEvent;
 import org.jlab.io.hipo.HipoDataSource;
 
@@ -23,6 +24,8 @@ public class BackgroundEngine extends ReconstructionEngine {
     public static final String CONF_PRESERVE_ORDER = "preserveOrder";
     public static final String CONF_REUSE_EVENTS = "reuseEvents";
     public static final String CONF_BG_SCALE = "bgScale";
+    public static final String CONF_AHDC_SHIFT = "ahdcShift";
+    public static final String CONF_ATOF_SHIFT = "atofShift";
 
     static final Logger logger = Logger.getLogger(BackgroundEngine.class.getName());
 
@@ -51,6 +54,10 @@ public class BackgroundEngine extends ReconstructionEngine {
         boolean reuseEvents = Boolean.valueOf(getEngineConfigString(CONF_REUSE_EVENTS,"false"));
         int     bgScale = Integer.valueOf(getEngineConfigString(CONF_BG_SCALE,"1"));
         bgmerger = new EventMerger(detectors.split(","), orders.split(","), suppressDoubles, preserveOrder);
+        double  ahdcShift = Double.parseDouble(getEngineConfigString(CONF_AHDC_SHIFT,"0"));
+        int     atofShift = Integer.parseInt(getEngineConfigString(CONF_ATOF_SHIFT,"0"));
+        if(ahdcShift!=0) bgmerger.setTimeShift(DetectorType.AHDC, ahdcShift);
+        if(atofShift!=0) bgmerger.setTimeShift(DetectorType.ATOF, atofShift);
         return bgmerger.setBgFiles(Arrays.asList(filenames), bgScale, reuseEvents);
     }
 

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.jlab.detector.banks.RawBank;
@@ -32,6 +33,10 @@ import org.jlab.utils.system.ClasUtilsFile;
  *       -s : suppress double TDC hits on the same component, 0-no suppression, 1-suppression (default = 1)
  *       -t : list of hit OrderTypes to be saved (default = NOMINAL,BGADDED_NOMINAL,BGREMOVED,BGREMOVED_BG,DECREMOVED,DECREMOVED_BG)
  *       -x : background scale factor (default = 1)
+ *       -ahdcShift : time shift of background AHDC::wf rows in ns, positive = later (default = 0)
+ *       -atofShift : time shift of background ATOF::tdc hits in TDC counts, positive = later (default = 0)
+ *
+ *  AHDC and ATOF are merged only when named in -d (not with ALL)
  *
  * @author ziegler
  * @author devita
@@ -51,6 +56,9 @@ public class EventMerger {
     private SchemaFactory schemaFactory = new SchemaFactory();
     private final Map<DetectorType,List<String>> ADCs = new HashMap<>();                                         
     private final Map<DetectorType,List<String>> TDCs = new HashMap<>();
+    private final Map<DetectorType,List<String>> WFs  = new HashMap<>();
+    private final Map<DetectorType,Double> timeShifts = new HashMap<>();
+    private final AtomicBoolean adcOnlyWarned = new AtomicBoolean(false);
     
     private List<String> bgFileNames;
     private boolean reuseBgEvents = false;
@@ -109,13 +117,23 @@ public class EventMerger {
                 }
             }
         }
+        for(String det : EventMergerConstants.WFDETECTORS) {
+            for(String type : EventMergerConstants.WFBANKTYPES) {
+                String bank = DetectorType.getType(det) + "::" + type;
+                if(schemaFactory.hasSchema(bank)) {
+                    if(!WFs.containsKey(DetectorType.getType(det)))
+                        WFs.put(DetectorType.getType(det), new ArrayList<>());
+                    WFs.get(DetectorType.getType(det)).add(bank);
+                }
+            }
+        }
         Map<DetectorType,List<Integer>> all = new HashMap<>();
         if(dets.length==1 && dets[0].equals("ALL")) {
             for(DetectorType t : ADCs.keySet()) {
-                all.put(t, null);
+                if(!EventMergerConstants.isExplicitOnly(t)) all.put(t, null);
             }
             for(DetectorType d : TDCs.keySet()) {
-                if(!all.containsKey(d)) all.put(d, null);
+                if(!all.containsKey(d) && !EventMergerConstants.isExplicitOnly(d)) all.put(d, null);
             }
         }
         else {
@@ -205,6 +223,16 @@ public class EventMerger {
         return events;
     }
     
+    /**
+     * Set the time shift applied to background hits of the selected detector:
+     * TDC counts for TDC banks (ATOF::tdc), ns for waveform banks (AHDC::wf), positive = later
+     * @param detector
+     * @param shift
+     */
+    public void setTimeShift(DetectorType detector, double shift) {
+        timeShifts.put(detector, shift);
+    }
+
     private void printConfiguration() {
         System.out.println();
         System.out.println("Double hits suppression flag set to " + suppressDoubleHits);
@@ -237,6 +265,8 @@ public class EventMerger {
                 banks.addAll(ADCs.get(det));
             if(TDCs.get(det)!=null)
                 banks.addAll(TDCs.get(det));
+            if(WFs.get(det)!=null)
+                banks.addAll(WFs.get(det));
         }
         if(!banks.isEmpty()) {
             for(int ib=0; ib<banks.size(); ib++) {
@@ -255,6 +285,8 @@ public class EventMerger {
                 banks.add(ADCs.get(det).get(0));
             if(TDCs.get(det)!=null)
                 banks.add(TDCs.get(det).get(0));
+            if(WFs.get(det)!=null)
+                banks.add(WFs.get(det).get(0));
         }
         if(!banks.isEmpty()) {
             for(int ib=0; ib<banks.size(); ib++) {
@@ -275,7 +307,7 @@ public class EventMerger {
         System.out.println("\n");
     }
     
-    private void mergeEvents(DataEvent event, List<DataEvent> bgs) {
+    void mergeEvents(DataEvent event, List<DataEvent> bgs) {
         
         if(!event.hasBank("RUN::config"))
             return;
@@ -286,6 +318,12 @@ public class EventMerger {
                 return;
         
         if(event.hasBank("DC::doca")) event.removeBank("DC::doca");
+        // remove the banks reconstructed from the ALERT raw banks, which are stale after merging:
+        // reconstruction appends its banks without removing existing ones (dropBanks is off by default)
+        if(detectors.containsKey(DetectorType.ATOF) || detectors.containsKey(DetectorType.AHDC))
+            event.removeBanks(EventMergerConstants.ALERTRECBANKS);
+        boolean adcOnly = event.hasBank("AHDC::adc")
+                       && (!event.hasBank("AHDC::wf") || event.getBank("AHDC::wf").rows()==0);
         
         int nbg = bgs.size()/2;
         List<DataEvent> bg1 = bgs.subList(0, nbg);
@@ -294,6 +332,8 @@ public class EventMerger {
         merger.setSuppressDoubleHits(suppressDoubleHits);
         merger.setPreserveHitOrder(preserveHitOrder);
         merger.setSelectedOrders(orders);
+        for(Map.Entry<DetectorType,Double> shift : timeShifts.entrySet())
+            merger.setTimeShift(shift.getKey(), shift.getValue());
         
         for(DetectorType det : detectors.keySet()) {
             
@@ -312,12 +352,26 @@ public class EventMerger {
                     names.add(name);
                 banks.add(merger.mergeTDCs(det, layers, TDCs.get(det)));
             }
+            if(WFs.containsKey(det)) {
+                for(String name : WFs.get(det))
+                    names.add(name);
+                banks.add(merger.mergeWFs(det, layers, WFs.get(det)));
+            }
             if(banks.isEmpty())
                 System.out.println("Unknown detector:" + det);
             else {
                 event.removeBanks(names.toArray(String[]::new));
                 event.appendBanks(banks.toArray(DataBank[]::new));
             }
+        }
+        
+        // the AHDC service rebuilds AHDC::adc from AHDC::wf, only when AHDC::wf has rows
+        if(detectors.containsKey(DetectorType.AHDC)) {
+            if(event.hasBank("AHDC::wf"))
+                event.removeBank("AHDC::adc");
+            if(adcOnly && !adcOnlyWarned.getAndSet(true))
+                Logger.getLogger(EventMerger.class.getName()).warning(
+                    "Signal event with AHDC::adc but no AHDC::wf rows: its AHDC hits are lost if the background has AHDC::wf");
         }
     }
     
@@ -356,6 +410,8 @@ public class EventMerger {
         parser.addOption("-l"    ,"1", "preserve initial hit order (for compatibility with truth matching, 0-false, 1-true");
         parser.addOption("-t"    ,"NOMINAL,BGADDED_NOMINAL,BGREMOVED,BGREMOVED_BG,DECREMOVED,DECREMOVED_BG", "list of hit OrderTypes to be saved");
         parser.addOption("-x"    ,"1", "background scale factor");
+        parser.addOption("-ahdcShift", "0", "time shift of background AHDC::wf rows in ns, positive = later");
+        parser.addOption("-atofShift", "0", "time shift of background ATOF::tdc hits in TDC counts, positive = later");
         parser.parse(args);
         
         if(parser.hasOption("-i") && parser.hasOption("-o")){
@@ -371,6 +427,8 @@ public class EventMerger {
             int     bgScale     = parser.getOption("-x").intValue();
             boolean reuseBG     = (parser.getOption("-r").intValue()==1);
             boolean hitOrder    = (parser.getOption("-l").intValue()==1);
+            double  ahdcShift   = parser.getOption("-ahdcShift").doubleValue();
+            int     atofShift   = parser.getOption("-atofShift").intValue();
             
             
             // Reader for signal events
@@ -388,6 +446,8 @@ public class EventMerger {
                                                  doubleHits,hitOrder);
             if(!merger.setBgFiles(bgFiles, bgScale, reuseBG))
                 System.exit(1);
+            if(ahdcShift!=0) merger.setTimeShift(DetectorType.AHDC, ahdcShift);
+            if(atofShift!=0) merger.setTimeShift(DetectorType.ATOF, atofShift);
                 
             int counter = 0;
 
