@@ -60,6 +60,10 @@ public class PreCluster implements Comparable<PreCluster> {
 		return _hits_list;
 	}
 
+	public int getClusterSize() {
+		return (_hits_list != null) ? _hits_list.size() : 0;
+	}
+
 	@Override
 	public String toString() {
 		return "PreCluster{" + "_Super_layer=" + _Super_layer + ", _Layer=" + _Layer + ", _Radius=" + _Radius + ", _Phi=" + _Phi + '}';

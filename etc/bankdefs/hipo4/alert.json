@@ -339,7 +339,7 @@
       }, {
         "name": "p_drift",
         "type": "F",
-        "info": "Momentum in the drift region (MeV)"
+        "info": "Momentum in the drift region (MeV). -1 marks a Hough-fallback track (hcTier1 on)"
       }, {
         "name": "chi2",
         "type": "F",
@@ -480,6 +480,46 @@
       "name": "atof_match",
       "type": "B",
       "info": "1 if there is a ATOF match, 0 if not"
+      }
+    ]
+  }, {
+    "name": "AHDC::kffit",
+    "group": 23000,
+    "item": 37,
+    "info": "Quality of the Kalman fit with hcTier1 on, one row per AHDC::kftrack row, in the same order; not written with hcTier1 off",
+    "entries": [
+      {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "chi2",
+        "type": "F",
+        "info": "total chi2 of the fit over the AHDC hits (weighted), the beamline and the ATOF hit"
+      }, {
+        "name": "ndf",
+        "type": "I",
+        "info": "degrees of freedom of chi2; can be 0 or negative for few hits"
+      }
+    ]
+  }, {
+    "name": "AHDC::kfhits",
+    "group": 23000,
+    "item": 38,
+    "info": "AHDC hits of the Kalman fit with hcTier1 on, one row per hit of the AHDC::kftrack tracks; not written with hcTier1 off",
+    "entries": [
+      {
+        "name": "id",
+        "type": "S",
+        "info": "hit id, as AHDC::hits"
+      }, {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "weight",
+        "type": "F",
+        "info": "weight of the hit in the fit: 1 full weight, 0 outlier"
       }
     ]
   }, {

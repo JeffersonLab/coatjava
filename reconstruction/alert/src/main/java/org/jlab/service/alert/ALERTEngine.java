@@ -6,14 +6,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Iterator;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.jlab.clas.reco.ReconstructionEngine;
 import org.jlab.clas.swimtools.Swim;
+import org.jlab.service.atof.ATOFEngine;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.utils.groups.IndexedTable;
 import org.jlab.geom.detector.alert.ATOF.AlertTOFDetector;
@@ -82,7 +84,18 @@ import org.jlab.rec.alert.AIPID.PIDResult;
  *     ALERT:
  *       Mode: "AI_GNN"   # track-finding strategy; see TrackFindingMode
  *                        # (AI_MLP | CV_Distance | CV_Hough | AI_GNN)
+ *       kfWithoutAtof: "false"   # run the Kalman filter also for events without the bank ATOF::tdc
  * }</pre>
+ *
+ * The master key {@code hcTier1: "true"} (global section of the YAML, see {@link AlertTier1}; off by default) turns on the
+ * high-occupancy reconstruction changes of this engine: the beam position of the run in the Kalman filter (CCDB table
+ * /geometry/beam/position), the ATOF wedge selected nearest in time to the predicted flight time,
+ * the hit cleaning in units of the hit error, and guards for events without ATOF::hits. With the key off the output is unchanged.
+ *
+ * With {@code kfWithoutAtof: "true"} an event without the bank ATOF::tdc also goes on to the Kalman filter, with the AHDC hits alone.
+ * It is then written like every other fitted event: AHDC::hits keeps only the hits on tracks, and the ATOF projection banks are filled.
+ * By default (off) such an event stops after track finding and gets no AHDC::kftrack. The key accepts only "true" or "false"; any other
+ * value stops the engine.
  *
  * @author  Whit Armstrong
  * @author  Noemie Pilleux
@@ -107,11 +120,10 @@ public class ALERTEngine extends ReconstructionEngine {
     private AlertTOFDetector ATOF; // ALERT ATOF detector
     private AlertDCDetector AHDC; // ALERT AHDC detector
 
-    /**
-     *  Current run number being processed.
-     *  TODO: why atomic here and nowhere else? 
-     */
-    private final AtomicInteger run = new AtomicInteger(0);
+    /** constants of the run being processed, replaced as a whole; see {@link #runConstants}. */
+    private volatile RunConstants runConstants;
+    /** hcTier1 key of this engine, null before init(). */
+    private Boolean tier1 = null;
 
     private double b; //Magnetic field
 
@@ -123,8 +135,86 @@ public class ALERTEngine extends ReconstructionEngine {
     private TrackFinder trackFinder;
     private final org.jlab.rec.ahdc.Banks.RecoBankWriter ahdcWriter = new org.jlab.rec.ahdc.Banks.RecoBankWriter();
 
-    // AHDC calibration table (refreshed on run change)
-    private IndexedTable ahdcAdcGainsTable;
+    /** CCDB table of the beam position (cm, column x_offset and y_offset). */
+    private static final String BEAM_TABLE = "/geometry/beam/position";
+
+    /** half-width [ns] of the window around the predicted flight time for the ATOF wedge selection (Tier-1). */
+    private static final double WEDGE_TIME_WINDOW = 2.0;
+    /** the residual of a hit above this many times its doca error removes it from the track (Tier-1). */
+    private static final double HITCLEAN_NSIG = 3.0;
+    /** a track keeps at least this many AHDC hits in the Tier-1 hit cleaning. */
+    private static final int HITCLEAN_MIN_HITS = 4;
+    /** proton mass [MeV] for the ATOF predicted flight time (Tier-1). */
+    private static final double PROTON_MASS_MEV = 938.272;
+    /** speed of light [mm/ns] (path in mm, time in ns). */
+    private static final double SPEED_OF_LIGHT_MM_NS = 299.792458;
+    /** ATOF wedge resolution of the Tier-1 wedge hit: radial width [mm], azimuthal width [deg] and z length [mm]; uniform, variance = width^2 / 12. */
+    private static final double ATOF_WEDGE_DR_MM = 20;
+    private static final double ATOF_WEDGE_DPHI_DEG = 6;
+    private static final double ATOF_WEDGE_DZ_MM = 27.7;
+
+    /** Constants of one run; immutable, so an event uses the ones of its own run also when the run changes in another thread. */
+    private static final class RunConstants {
+        final int run;
+        final IndexedTable ahdcGains;
+        /** beam position {x, y} [mm] of the Kalman filter, (0, 0) unless Tier-1 reads the CCDB table. */
+        final double[] beam;
+
+        RunConstants(int run, IndexedTable ahdcGains, double[] beam) {
+            this.run = run;
+            this.ahdcGains = ahdcGains;
+            this.beam = beam;
+        }
+    }
+
+    /** Constants of the run; at a run change one thread reads them and the others wait. */
+    private RunConstants runConstants(int newRun) {
+        RunConstants c = runConstants;
+        if (c != null && c.run == newRun) return c;
+        synchronized (this) {
+            c = runConstants;
+            if (c != null && c.run == newRun) return c;
+            IndexedTable gains = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
+            double[] beam = {0.0, 0.0};
+            if (AlertTier1.on()) {
+                try {
+                    IndexedTable beamTable = this.getConstantsManager().getConstants(newRun, BEAM_TABLE);
+                    // cm to mm
+                    beam = new double[] {10.0 * beamTable.getDoubleValue("x_offset", 0, 0, 0),
+                                         10.0 * beamTable.getDoubleValue("y_offset", 0, 0, 0)};
+                } catch (RuntimeException e) {
+                    LOGGER.warning("beam table missing for run " + newRun + ", AHDC KF beamline point at the origin: " + e);
+                }
+            }
+            c = new RunConstants(newRun, gains, beam);
+            runConstants = c;
+            return c;
+        }
+    }
+
+    /** run the Kalman filter also for events without ATOF::tdc (YAML kfWithoutAtof). */
+    private boolean kfWithoutAtof = false;
+
+    /**
+     * Read the kfWithoutAtof YAML key.
+     * @return false if it holds anything other than "true" or "false"
+     */
+    boolean readKfConfig(Function<String, String> config) {
+        Boolean noAtof = readSwitch(config, "kfWithoutAtof", false);
+        if (noAtof == null) return false;
+        kfWithoutAtof = noAtof;
+        return true;
+    }
+
+    /** Parse a "true"/"false" YAML switch; absent keeps the default, anything else is an error. */
+    private static Boolean readSwitch(Function<String, String> config, String key, boolean def) {
+        String v = config.apply(key);
+        if (v == null) return def;
+        if ("true".equals(v)) return Boolean.TRUE;
+        if ("false".equals(v)) return Boolean.FALSE;
+        LOGGER.severe("Invalid option parsed for ALERT " + key + ": " + v);
+        return null;
+    }
 
     public void setB(double B) {
         this.b = B;
@@ -156,15 +246,23 @@ public class ALERTEngine extends ReconstructionEngine {
      */
     @Override
     public boolean init() {
+        tier1 = AlertTier1.configure(this.getEngineConfigString(AlertTier1.YAML_KEY));
+
+        if (!readKfConfig(this::getEngineConfigString)) {
+            setFatal(); // the framework ignores the return value of init()
+            return false;
+        }
 
         rbc = new RecoBankWriter();
 
-        modelTrackMatching = new ModelTrackMatching();
         modelPrePID = new ModelPrePID();
         modelPostPID = new ModelPostPID();
 
         Map<String, Integer> tableMap = new HashMap<>();
         tableMap.put("/calibration/alert/ahdc/gains", 3);
+        if (AlertTier1.on()) {
+            tableMap.put(BEAM_TABLE, 3);
+        }
         requireConstants(tableMap);
         this.getConstantsManager().setVariation("default");
 
@@ -177,11 +275,15 @@ public class ALERTEngine extends ReconstructionEngine {
             case CV_Hough:          trackFinder = new HoughTrackFinder();    break;
             case AI_GNN:            trackFinder = new GNNTrackFinder();      break;
         }
+        // PrePID/PostPID run after track finding for every mode; only matching is AI-mode specific.
+        if (!AlertTier1.on() || mode == TrackFindingMode.AI_MLP || mode == TrackFindingMode.AI_GNN) {
+            modelTrackMatching = new ModelTrackMatching();
+        }
 
         this.registerOutputBank(
                 "AHDC::preclusters", "AHDC::clusters", "AHDC::track",
                 "AHDC::interclusters", "AHDC::docaclusters", "AHDC::ai:prediction",
-                "AHDC::mc", "AHDC::kftrack",
+                "AHDC::mc", "AHDC::kftrack", "AHDC::kffit", "AHDC::kfhits",
                 "ALERT::projections", "ALERT::ai:projections", 
                 "ALERT::ai:prepid", "ALERT::ai:pid");
 
@@ -200,6 +302,8 @@ public class ALERTEngine extends ReconstructionEngine {
     @Override
     public boolean processDataEventUser(DataEvent event) {
 
+        if (getFatal() || !AlertTier1.agrees(this, tier1)) return false; // recon-util does not check getFatal()
+
         if (!event.hasBank("AHDC::adc"))
             return false;
 
@@ -214,10 +318,9 @@ public class ALERTEngine extends ReconstructionEngine {
             return true;
         }
 
-        if (run.get() == 0 || (run.get() != 0 && run.get() != newRun)) {
-            run.set(newRun);
-            ahdcAdcGainsTable = this.getConstantsManager().getConstants(newRun, "/calibration/alert/ahdc/gains");
-        }
+        final RunConstants constants = runConstants(newRun);
+        final double beamX = constants.beam[0];
+        final double beamY = constants.beam[1];
 
         // ===========================================================================
         // AHDC track-finding pipeline (preclustering, track finder, DOCA, helix fit)
@@ -335,20 +438,15 @@ public class ALERTEngine extends ReconstructionEngine {
         }
         // ===========================================================================
 
-        // ATOF-dependent processing follows. Bail out for events without ATOF::tdc
-        // so the AHDC track-finding output above stands on its own (matches the
-        // pre-refactor flow where AHDCEngine ran independently of ATOF presence).
-        if (!event.hasBank("ATOF::tdc"))
-            return false;
+        // Projection, ATOF matching and the fits follow. Events without ATOF::tdc stop here, with the
+        // track-finding output above, unless kfWithoutAtof is on: they then go on without ATOF hits.
+        if (!kfWithoutAtof && !event.hasBank("ATOF::tdc")) return false;
 
         //Do we need to read the event vx,vy,vz?
         //If not, this part can be moved in the initialization of the engine.
         double eventVx=0,eventVy=0,eventVz=0; //They should be in CM
         //Track Projector Initialisation with b field
-        Swim swim = new Swim();
-        float magField[] = new float[3];
-        swim.BfieldLab(eventVx, eventVy, eventVz, magField); 
-        this.b = Math.sqrt(Math.pow(magField[0],2) + Math.pow(magField[1],2) + Math.pow(magField[2],2));
+        this.b = field(eventVx, eventVy, eventVz);
 
         TrackProjector projector = new TrackProjector();
         projector.setB(this.b);
@@ -362,11 +460,12 @@ public class ALERTEngine extends ReconstructionEngine {
 
         DataBank bank_AHDCtracks = event.getBank("AHDC::track");
         DataBank bank_AHDCInterclusters = event.getBank("AHDC::interclusters");
-        DataBank bank_ATOFHits = event.getBank("ATOF::hits");
+        // Tier-1: ATOF::hits can be absent (the ATOF engine removes it without a valid start time)
+        DataBank bank_ATOFHits = (event.hasBank("ATOF::hits") || !AlertTier1.on()) ? event.getBank("ATOF::hits") : null;
 
         ArrayList<Pair<Integer, Integer>> matched_ATOF_hit_id = new ArrayList<>();
 
-        for (int i = 0; i < bank_AHDCtracks.rows(); i++) {
+        for (int i = 0; modelTrackMatching != null && bank_ATOFHits != null && i < bank_AHDCtracks.rows(); i++) {
             int track_id = bank_AHDCtracks.getInt("trackid", i);
 
             // Get all interclusters for this track
@@ -576,7 +675,7 @@ public class ALERTEngine extends ReconstructionEngine {
                     double time = hitBank.getDouble("time", hit_row);
                     double tot = hitBank.getDouble("timeOverThreshold", hit_row);
                     // use raw adc in the Kalman Filter
-                    double gainCorr = ahdcAdcGainsTable.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
+                    double gainCorr = constants.ahdcGains.getDoubleValue("gainCorr", 1, 10*superlayer+layer, wire);
                     Hit hit = new Hit(id, superlayer, layer, wire, doca, adc/gainCorr, time);
                     hit.setWirePosition(AHDC);
                     hit.setTrackId(trackid);
@@ -610,7 +709,8 @@ public class ALERTEngine extends ReconstructionEngine {
         boolean IsMC = event.hasBank("MC::Particle");
         double vz_constraint = vz_electron - (IsMC ? 0 : vz_shift); // we don't have the misalignment in simulation, to be checked again !
         for (Track track : AHDC_tracks) {
-            RadialKFHit hit_beam = new RadialKFHit(0, 0, vz_constraint);
+            RadialKFHit hit_beam = new RadialKFHit(beamX, beamY, vz_constraint);
+            hit_beam.setCenter(beamX, beamY);
             RealMatrix measurementNoise = new Array2DRowRealMatrix(
 											new double[][]{
 												{vz_error2[0], 0.0000      , 0.0000},
@@ -626,7 +726,7 @@ public class ALERTEngine extends ReconstructionEngine {
         for (Pair<Integer, Integer> pair : matched_ATOF_hit_id) {
             int trackid = pair.getKey();
             int atofid = pair.getValue();
-            if (trackid > 0 && atofid > 0) {
+            if (bank_ATOFHits != null && trackid > 0 && atofid > 0) {
                 // recover the wedge
                 for (int row = 0; row < bank_ATOFHits.rows(); row++) {
                     if (bank_ATOFHits.getShort("id", row) == atofid) {
@@ -676,7 +776,9 @@ public class ALERTEngine extends ReconstructionEngine {
         KF.set_ATOF_detector(ATOF); // Reference the ATOF geometry in the Kalman Filter
         KF.set_atof_alignement(atof_alignement);
         KF.set_vz_constraint(vz_constraint);
-        KF.set_vertex_flag(IsVertexDefined);
+        KF.set_beam(beamX, beamY);
+        // Tier-1: a Forward Tagger electron has no usable vz, so it does not restrict the z range of the seed
+        KF.set_vertex_flag(IsVertexDefined && (!AlertTier1.on() || vz_error2[2] < 1e6));
 
         /// Do a first propagation
         KF.propagation(AHDC_tracks, magfield, IsMC);
@@ -687,7 +789,7 @@ public class ALERTEngine extends ReconstructionEngine {
             int trackid = track.get_trackId();
             ArrayList<int[]> possible_wedges = ATOF_hits_predicted.get(trackid);
             boolean IsHitSelected = false;
-            if (possible_wedges != null) {
+            if (bank_ATOFHits != null && possible_wedges != null) {
                 for (int[] id : possible_wedges) {
                     int sector = id[0];
                     int layer  = id[1];
@@ -732,10 +834,59 @@ public class ALERTEngine extends ReconstructionEngine {
             }
         }
 
+        // Tier-1: the ATOF wedge nearest in time to the predicted flight time. The flight time is the path from the vertex to the lower
+        // surface of the wedge over c times the mean 1/beta (proton mass, Kalman-filter momentum at the vertex and at the wedge); among
+        // the rows of the predicted wedges the hit with the smallest |t - tpred| is taken if it is inside +-WEDGE_TIME_WINDOW. Without a
+        // valid start time there is no ATOF hit.
+        if (AlertTier1.on() && bank_ATOFHits != null) {
+            double t0 = wedgeTimeOrigin(event, IsMC, ATOFEngine.isStartTimeSubtracted());
+            for (Track track : AHDC_tracks) {
+                track.setATOFHits(new ArrayList<>());
+                org.jlab.rec.ahdc.KalmanFilter.Stepper s2 = track.get_ATOF_S2_stepper();
+                ArrayList<int[]> wedges = ATOF_hits_predicted.get(track.get_trackId());
+                if (s2 == null || wedges == null || !Double.isFinite(t0)) continue;
+                double p0 = Math.sqrt(track.get_px() * track.get_px() + track.get_py() * track.get_py() + track.get_pz() * track.get_pz());
+                double p2 = s2.p();
+                if (!(p0 > 0 && p2 > 0)) continue;
+                double mp = PROTON_MASS_MEV;
+                double ib = 0.5 * (Math.sqrt(1 + mp * mp / (p0 * p0)) + Math.sqrt(1 + mp * mp / (p2 * p2)));
+                double tpred = t0 + s2.sTot / SPEED_OF_LIGHT_MM_NS * ib;
+                int bestRow = selectWedgeRow(bank_ATOFHits, wedges, tpred, WEDGE_TIME_WINDOW);
+                if (bestRow >= 0) {
+                    double x = bank_ATOFHits.getFloat("x", bestRow);
+                    double y = bank_ATOFHits.getFloat("y", bestRow);
+                    double z = bank_ATOFHits.getFloat("z", bestRow) + atof_alignement;
+                    RadialKFHit hit = new RadialKFHit(x, y, z);
+                    double dphi2 = Math.pow(Math.toRadians(ATOF_WEDGE_DPHI_DEG), 2) / 12;
+                    double dz2 = Math.pow(ATOF_WEDGE_DZ_MM, 2) / 12;
+                    hit.setMeasurementNoise(new Array2DRowRealMatrix(new double[][]{{Math.pow(ATOF_WEDGE_DR_MM, 2) / 12, 0, 0}, {0, dphi2, 0}, {0, 0, dz2}}));
+                    ArrayList<RadialKFHit> list = new ArrayList<>();
+                    list.add(hit);
+                    track.setATOFHits(list);
+                }
+            }
+        }
+
         /// Clean AHDC bad hits
         double sigma = 0.5; // mm
         for (Track track : AHDC_tracks) {
             ArrayList<Hit> AHDC_hits = track.getHits();
+            if (AlertTier1.on()) {
+                // Tier-1: the residual cut is in units of the doca error of the hit and at least HITCLEAN_MIN_HITS hits stay on the track
+                ArrayList<Hit> rejectedHits = new ArrayList<>();
+                for (Hit hit : AHDC_hits) {
+                    double hitSigma = Math.sqrt(hit.getDocaVariance());
+                    if (Math.abs(hit.getResidual()) > HITCLEAN_NSIG * hitSigma) {
+                        rejectedHits.add(hit);
+                    }
+                }
+                rejectedHits.sort((a, b) -> Double.compare(Math.abs(b.getResidual()), Math.abs(a.getResidual())));
+                for (Hit hit : rejectedHits) {
+                    if (AHDC_hits.size() <= HITCLEAN_MIN_HITS) break;
+                    AHDC_hits.remove(hit);
+                }
+                continue;
+            }
             Iterator<Hit> it = AHDC_hits.iterator();
             while (it.hasNext()) {
                 Hit hit = it.next();
@@ -752,7 +903,10 @@ public class ALERTEngine extends ReconstructionEngine {
         /// Write the AHDC::kftrack bank in the event
         org.jlab.rec.ahdc.Banks.RecoBankWriter ahdc_writer = new org.jlab.rec.ahdc.Banks.RecoBankWriter();
         DataBank recoKFTracksBank   = ahdc_writer.fillAHDCKFTrackBank(event, AHDC_tracks);
-        event.appendBank(recoKFTracksBank);
+        if (recoKFTracksBank != null) {
+            event.appendBank(recoKFTracksBank);
+        }
+        if (AlertTier1.on()) event.appendBanks(ahdc_writer.fillKFFitBanks(event, AHDC_tracks));
         /// Update the AHDC::hits bank : fill the residuals
         event.removeBank("AHDC::hits");
         ArrayList<Hit> AHDC_hits = new ArrayList<>();
@@ -828,6 +982,14 @@ public class ALERTEngine extends ReconstructionEngine {
         return true;
     }
 
+    /** magnitude of the field [T] at a point (cm); replaced in tests, which have no field maps. */
+    double field(double x, double y, double z) {
+        Swim swim = new Swim();
+        float magField[] = new float[3];
+        swim.BfieldLab(x, y, z, magField);
+        return Math.sqrt(Math.pow(magField[0],2) + Math.pow(magField[1],2) + Math.pow(magField[2],2));
+    }
+
     private static int findRow(DataBank bank, String field, int value) {
         for (int row = 0; row < bank.rows(); row++) {
             if (bank.getInt(field, row) == value) return row;
@@ -840,6 +1002,46 @@ public class ALERTEngine extends ReconstructionEngine {
             if (!Float.isFinite(value)) return false;
         }
         return true;
+    }
+
+    /**
+     * Time zero [ns] of the predicted flight time of the wedge selection, in the time scale of ATOF::hits: 0 when the ATOF engine
+     * has subtracted REC::Event.startTime from the hit times ({@code startSubtracted}), else the start time itself; NaN when
+     * REC::Event holds no valid start time. Without REC::Event, simulation takes the vertex time of the first MC particle.
+     */
+    public static double wedgeTimeOrigin(DataEvent event, boolean isMc, boolean startSubtracted) {
+        if (event.hasBank("REC::Event") && event.getBank("REC::Event").rows() > 0) {
+            double st = event.getBank("REC::Event").getFloat("startTime", 0);
+            if (!Double.isFinite(st) || st <= 0.0) return Double.NaN;
+            return startSubtracted ? 0.0 : st;
+        }
+        if (isMc && event.hasBank("MC::Particle") && event.getBank("MC::Particle").rows() > 0) {
+            double vt = event.getBank("MC::Particle").getFloat("vt", 0);
+            return Double.isFinite(vt) ? vt : Double.NaN;
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * Row of ATOF::hits among the predicted wedges {sector, layer, component} whose time is closest to
+     * {@code tpred} within {@code twinT} [ns], or -1.
+     */
+    public static int selectWedgeRow(DataBank bankAtofHits, java.util.List<int[]> wedges, double tpred, double twinT) {
+        if (bankAtofHits == null || wedges == null || !Double.isFinite(tpred) || !(twinT > 0)) return -1;
+        int bestRow = -1;
+        double bestDt = twinT;
+        for (int[] id : wedges) {
+            for (int row = 0; row < bankAtofHits.rows(); row++) {
+                if (bankAtofHits.getInt("sector", row) == id[0] && bankAtofHits.getInt("layer", row) == id[1] && bankAtofHits.getInt("component", row) == id[2]) {
+                    double t = bankAtofHits.getFloat("time", row);
+                    if (Double.isFinite(t) && Math.abs(t - tpred) < bestDt) {
+                        bestDt = Math.abs(t - tpred);
+                        bestRow = row;
+                    }
+                }
+            }
+        }
+        return bestRow;
     }
 
     private static double getEventStartTime(DataEvent event) {
