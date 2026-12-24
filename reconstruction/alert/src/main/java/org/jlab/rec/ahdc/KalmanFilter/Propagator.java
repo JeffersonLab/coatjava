@@ -162,4 +162,21 @@ public class Propagator {
 		return new ArrayRealVector(stepper.y);
 	}
 
+	/**
+	 * Propagate over a fixed path length with equal steps and no stopping
+	 * condition. Used to build the transport Jacobian: unlike {@link #propagate},
+	 * the result is a smooth function of the initial state, so finite differences
+	 * are well defined. The thin target wall is ignored (gas only).
+	 */
+	void propagateFixedPath(Stepper stepper, double pathLength, HashMap<String, Material> materialHashMap) {
+		final double maxStep = 0.5; // mm
+		int nSteps = Math.max(1, (int) Math.ceil(pathLength / maxStep));
+		double h = pathLength / nSteps;
+		for (int i = 0; i < nSteps; i++) {
+			stepper.h = h;
+			stepper.material = materialHashMap.get(stepper.r() < 3 ? "deuteriumGas" : "BONuS12Gas");
+			RK4.doOneStep(stepper);
+		}
+	}
+
 }
