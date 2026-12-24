@@ -29,6 +29,9 @@ public class TrackCandidate {
 	private final ArrayList<Hit> hits      = new ArrayList<>();
 
 	private int    trackId = -1; ///< id of the track
+	private boolean fallback = false; ///< found by the classical fallback finder
+	public boolean isFallback() { return fallback; }
+	public void setFallback(boolean f) { fallback = f; }
 
 	/** Candidate specialization — defaults to AHDC-only; finders that build
 	 *  AHDC+ATOF candidates (GNN) override it via {@link #setType}. */
