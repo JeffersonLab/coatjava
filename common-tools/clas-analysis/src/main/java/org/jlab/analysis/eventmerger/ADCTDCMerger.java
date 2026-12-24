@@ -353,7 +353,8 @@ public class ADCTDCMerger {
      * - signal row only: copied unchanged;
      * - signal and background row on the same channel: the signal row keeps its time window
      *   (time, timestamp) and the shifted background samples are added on top of the signal
-     *   pulse minus its pedestal, see {@link WF#addBackground(WF, double)}.
+     *   pulse minus its pedestal, see {@link WF#addBackground(WF, double)}. This is done for all
+     *   signal rows of the channel that do not overlap an earlier one.
      * Signal rows keep their position, so that MC::True hitn (AHDC::adc row) keeps its meaning.
      * The generic pile-up suppression is not applied.
      *
@@ -371,10 +372,14 @@ public class ADCTDCMerger {
         if(event.hasBank(bank)) signal.addAll(readWFs(detector, event.getBank(bank)));
 
         List<DGTZ> merged = new ArrayList<>(signal);
-        // rows of each channel: the first signal row or, without signal, the background rows
+        // rows of each channel: the signal rows or, without signal, the background rows.
+        // Of signal rows that overlap in time only the first is used, to add the background once.
         Map<Long,List<WF>> channels = new HashMap<>();
-        for(WF wf : signal)
-            if(!wf.isBackground()) channels.putIfAbsent(wf.channel(), new ArrayList<>(List.of(wf)));
+        for(WF wf : signal) {
+            if(wf.isBackground()) continue;
+            List<WF> rows = channels.computeIfAbsent(wf.channel(), c -> new ArrayList<>());
+            if(rows.stream().noneMatch(row -> row.overlaps(wf, 0))) rows.add(wf);
+        }
         // background rows of an already merged event
         for(WF wf : signal) {
             if(!wf.isBackground()) continue;
@@ -389,21 +394,23 @@ public class ADCTDCMerger {
                     continue;
                 List<WF> rows = channels.computeIfAbsent(b.channel(), c -> new ArrayList<>());
                 b.markAsBackground();
-                WF s = null;
-                for(WF row : rows)
-                    if(s==null && (!row.isBackground() || row.overlaps(b, shift))) s = row;
-                if(s == null) {
+                boolean added = false;
+                for(WF row : rows) {
+                    if(row.isBackground() && (added || !row.overlaps(b, shift))) continue;
+                    if(row.hasDataBaseline()) {
+                        row.addBackgroundTail(b, shift);
+                    }
+                    else {
+                        row.addBackground(b, shift);
+                        row.setDataBaseline(true);
+                    }
+                    added = true;
+                }
+                if(!added) {
                     if(shift != 0) b.shift(shift);
                     b.setDataBaseline(true);
                     rows.add(b);
                     merged.add(b);
-                }
-                else if(!s.hasDataBaseline()) {
-                    s.addBackground(b, shift);
-                    s.setDataBaseline(true);
-                }
-                else {
-                    s.addBackgroundTail(b, shift);
                 }
             }
         }
@@ -653,12 +660,14 @@ public class ADCTDCMerger {
     public class WF extends DGTZ {
 
         // PITCH and TICK mirror org.jlab.detector.pulse.ModeAHDC samplingTime and dream_clock;
-        // ADCMAX is its 12-bit saturation value (4095).
+        // ADCSAT its saturation threshold ADC_LIMIT.
         public static final int    NSAMPLES = 30;     // AHDC::wf s1..s30
         public static final double PITCH    = 48.0;   // ns per sample (ModeAHDC samplingTime)
         public static final double TICK     = 8.0;    // ns per fine-timestamp unit (timestamp & 7)
         public static final int    NPED     = 4;      // samples used for the pedestal
-        public static final int    ADCMAX   = 4095;
+        public static final double PEDMARGIN = 30.0;  // ADC counts, twice the simulated noise
+        public static final int    ADCSAT   = 3600;   // samples above it are saturated
+        public static final int    ADCMAX   = 4095;   // 12-bit maximum
 
         private long timestamp;
         private int time;
@@ -690,28 +699,26 @@ public class ADCTDCMerger {
         }
 
         /**
-         * @return mean of the first NPED samples
+         * Baseline of the waveform: mean of the first NPED samples or, if that is more than
+         * PEDMARGIN too high, the lowest mean of up to NPED consecutive stored samples ending at
+         * any sample. The first samples are too high when a large early pulse already rises in
+         * them, or when the waveform starts on the tail of an earlier pulse. The lowest mean
+         * alone would be biased low by the noise.
+         * @return baseline in ADC counts
          */
         public double pedestal() {
+            int n = Math.max(1, this.storedSamples());
+            double first = 0;
+            double lowest = Double.MAX_VALUE;
             double sum = 0;
-            for(int i=0; i<NPED; i++) sum += samples[i];
-            return sum/NPED;
-        }
-
-        /**
-         * @return lowest mean of NPED consecutive stored samples: the baseline, also for a
-         * waveform that starts on the tail of an earlier pulse
-         */
-        public double quietLevel() {
-            int n = this.storedSamples();
-            if(n<=NPED) return this.pedestal();
-            double min = Double.MAX_VALUE;
-            for(int i=0; i+NPED<=n; i++) {
-                double sum = 0;
-                for(int j=i; j<i+NPED; j++) sum += samples[j];
-                min = Math.min(min, sum/NPED);
+            for(int i=0; i<n; i++) {
+                sum += samples[i];
+                if(i>=NPED) sum -= samples[i-NPED];
+                double mean = sum/Math.min(i+1, NPED);
+                if(i<NPED) first = mean;
+                lowest = Math.min(lowest, mean);
             }
-            return min;
+            return first-lowest>PEDMARGIN ? lowest : first;
         }
 
         /**
@@ -770,7 +777,7 @@ public class ADCTDCMerger {
 
         /**
          * Add a background waveform on this (signal) waveform, keeping this time window:
-         * s[i] = s[i] - ped + s_bg[i+k], with ped the mean of the first NPED signal samples.
+         * s[i] = s[i] - ped + s_bg[i+k], with ped the signal baseline, see {@link #pedestal()}.
          * @param bg background waveform
          * @param delta background time shift in ns
          */
@@ -780,19 +787,19 @@ public class ADCTDCMerger {
 
         /**
          * Superpose an additional background waveform on a waveform that already holds one
-         * background baseline: s[i] = s[i] - base + s_bg[i+k], with base the quiet level of the
-         * additional background waveform, see {@link #quietLevel()}.
+         * background baseline: s[i] = s[i] - base + s_bg[i+k], with base the baseline of the
+         * additional background waveform, see {@link #pedestal()}.
          * @param bg background waveform
          * @param delta background time shift in ns
          */
         public void addBackgroundTail(WF bg, double delta) {
-            this.addSamples(bg, delta, bg.quietLevel());
+            this.addSamples(bg, delta, bg.pedestal());
         }
 
         /**
          * s[i] = s[i] - base + s_bg[i+k], clipped to [0, ADCMAX]. Outside the stored background
          * samples the nearest one is held, so that no step is added at either end of the
-         * background waveform.
+         * background waveform. A saturated sample of either waveform is not lowered.
          */
         private void addSamples(WF bg, double delta, double base) {
             int k    = this.sampleOffset(bg, delta);
@@ -801,6 +808,8 @@ public class ADCTDCMerger {
             for(int i=0; i<nSig; i++) {
                 int j = Math.max(0, Math.min(last, i+k));
                 long value = Math.round(samples[i] - base + bg.samples[j]);
+                int  max   = Math.max(samples[i], bg.samples[j]);
+                if(max>ADCSAT) value = Math.max(max, value);
                 samples[i] = (short) Math.max(0, Math.min(ADCMAX, value));
             }
         }

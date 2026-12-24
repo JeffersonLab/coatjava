@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import org.jlab.detector.base.DetectorType;
 import org.jlab.detector.pulse.ModeAHDC;
 import org.jlab.io.base.DataBank;
@@ -623,7 +624,110 @@ public class AlertMergerTest {
         }
     }
 
-    /** two signal rows on one wire are both kept in place, the background is added to the first */
+    /** AHDC::adc value of row r after the pulse extraction */
+    private static double adc(DataEvent event, String column, int r) {
+        DataEvent copy = newEvent();
+        copy.appendBank(event.getBank("AHDC::wf"));
+        new ModeAHDC().update(NS, null, copy, "AHDC::wf", "AHDC::adc");
+        return ((HipoDataBank) copy.getBank("AHDC::adc")).getBank().getValue(column, r);
+    }
+
+    private static DataEvent wireEvent(int[] samples) {
+        DataEvent event = newEvent();
+        appendWF(event, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{samples});
+        return event;
+    }
+
+    /** a large pulse that rises within the first samples, or a pulse after the tail of another one,
+     *  is not shifted down */
+    @Test
+    public void signalPedestalNotRaisedByPulse() {
+        int[] early = row(300, 2, 900, 2400, 3100, 2700, 2000, 1500, 1200, 1000, 850, 750, 650, 600, 550, 500, 450, 420, 400, 380);
+        int[] tail  = row(300, 0, 1500, 900, 500, 250, 100, 0, 0, 0, 0, 200, 700, 1000, 900, 700, 450, 250, 100);
+        int[] bg    = row(250, 0);
+        for(int[] mc : new int[][]{early, tail}) {
+            DataEvent event = mergeWire(mc, new int[]{0}, bg);
+            int[] out = samples(event, 0);
+            for(int i=0; i<NW; i++) assertEquals("sample " + i, mc[i] - 300 + 250, out[i]);
+            for(String column : new String[]{"ADC", "leadingEdgeTime", "wfType"})
+                assertEquals(column, adc(wireEvent(mc), column, 0), adc(event, column, 0), 1e-3);
+        }
+    }
+
+    /** a saturated signal stays saturated, also if its pulse starts at the first sample or on low background */
+    @Test
+    public void saturationKept() {
+        int[] early = row(300, 2, 1000, 3300, 3795, 3795, 3795, 3795, 3795, 3000, 2200, 1500, 1000, 600, 300, 100);
+        int[] first = row(300, 0, 700, 2500, 3795, 3795, 3795, 3795, 3795, 3000, 2200, 1500, 1200, 1100, 1000, 950,
+                                  930, 920, 910, 905, 900, 900);
+        int[] low   = row(300, 8, 1500, 3400, 3400, 3400, 3400, 3400, 2000, 1000, 500);
+        for(int[] mc : new int[][]{early, first, low}) {
+            DataEvent event = mergeWire(mc, new int[]{0}, row(150, 0));
+            assertEquals(1, adc(wireEvent(mc), "wfType", 0), 0);
+            assertEquals(1, adc(event, "wfType", 0), 0);
+            int[] out = samples(event, 0);
+            for(int i=0; i<NW; i++) assertEquals("sample " + i, mc[i]>3600, out[i]>3600);
+        }
+        // the same for a saturated background pulse on a small negative fluctuation of the signal
+        int[] mc = row(300, 0), bg = row(300, 6, 1000, 3310, 3310, 3310, 3310, 1500, 600);
+        for(int i=7; i<11; i++) mc[i] -= 20;
+        assertEquals(1, adc(mergeWire(mc, new int[]{0}, bg), "wfType", 0), 0);
+    }
+
+    /** with the simulated noise (300 +- 15) the baseline is unbiased and an ordinary pulse is unchanged */
+    @Test
+    public void ordinaryPulseWithNoise() {
+        Random random = new Random(5);
+        int n = 500;
+        double sum = 0;
+        for(int e=0; e<n; e++) {
+            int[] mc = row(300, 8, PULSE);
+            for(int i=0; i<NW; i++) mc[i] += (int) Math.round(15*random.nextGaussian());
+            DataEvent event = mergeWire(mc, new int[]{0}, row(260, 0));
+            int offset = samples(event, 0)[0] - (mc[0] - 300 + 260);
+            sum += offset;
+            assertTrue("offset " + offset, Math.abs(offset) < 60);
+            for(int i=0; i<NW; i++) assertEquals(mc[i] - 300 + 260 + offset, samples(event, 0)[i]);
+            for(String column : new String[]{"ADC", "leadingEdgeTime", "wfType"})
+                assertEquals(column, adc(wireEvent(mc), column, 0), adc(event, column, 0), 1e-2);
+        }
+        assertEquals(0, sum/n, 3);
+    }
+
+    /** rows with few stored samples */
+    @Test
+    public void shortSignalRows() {
+        for(int n=1; n<=5; n++) {
+            int[] mc = new int[NS];
+            Arrays.fill(mc, 0, n, 300);
+            int[] out = samples(mergeWire(mc, new int[]{0}, row(260, 0)), 0);
+            for(int i=0; i<NS; i++) assertEquals(i<n ? 260 : 0, out[i]);
+        }
+    }
+
+    /** two separate signal rows on one wire each get the background of their own time window */
+    @Test
+    public void separateSignalRows() {
+        int[] first = new int[NS], second = new int[NS], bg = row(260, 0);
+        for(int i=0; i<8; i++) {
+            first[i]  = 300 + (i==5 ? 500 : 0);
+            second[i] = 310 + (i==6 ? 600 : 0);
+        }
+        bg[4]  += 100;
+        bg[15] += 200;
+        DataEvent mc = newEvent(), b1 = newEvent(), b2 = newEvent();
+        appendWF(mc, new int[][]{{1,11,5,0},{1,11,5,0}}, new long[]{0,0}, new int[]{0,12}, new int[][]{first, second});
+        appendWF(b1, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{bg});
+        appendWF(b2, new int[][]{{1,11,5,0}}, new long[]{0}, new int[]{0}, new int[][]{bg});
+        merger(false, true, "AHDC").mergeEvents(mc, Arrays.asList(b1, b2, newEvent(), newEvent()));
+        assertEquals(2, mc.getBank("AHDC::wf").rows());
+        for(int i=0; i<8; i++) {
+            assertEquals(260 + (i==5 ? 500 : 0) + (i==4 ? 200 : 0), samples(mc, 0)[i]);
+            assertEquals(260 + (i==6 ? 600 : 0) + (i==3 ? 400 : 0), samples(mc, 1)[i]);
+        }
+    }
+
+    /** two signal rows on one wire that overlap in time are both kept in place, the background is added to the first */
     @Test
     public void repeatedSignalRows() {
         DataEvent mc = newEvent(), bg = newEvent();
