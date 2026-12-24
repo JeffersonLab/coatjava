@@ -1,5 +1,6 @@
 package org.jlab.rec.atof.hit;
 
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.rec.atof.constants.Parameters;
 import org.jlab.utils.groups.IndexedTable;
 
@@ -17,6 +18,8 @@ public class BarHit extends ATOFHit {
     private ATOFHit hitUp, hitDown;
     //Effective velocity read from CCDB
     double vEff;
+    //Bar time-sum coincidence window (ns) used when the Tier-1 key is on
+    private static final double BAR_TWIN = 15;
 
     public ATOFHit getHitUp() {
         return hitUp;
@@ -30,6 +33,7 @@ public class BarHit extends ATOFHit {
      * 
      */
     public boolean isInTime() {
+        if (AlertTier1.on()) return isInTimeTier1();
         //Undefined start time is when useStartTime option is false in the yaml
         //for example for usage with simulations
         //-> we keep all the hits
@@ -45,6 +49,28 @@ public class BarHit extends ATOFHit {
                         -timeShift)<40)
             return true;
         return false;
+    }
+
+    /**
+     * Tier-1 version of {@link #isInTime()}: requires valid hits and a finite,
+     * positive start time, and applies the {@code BAR_TWIN} window to the time sum.
+     */
+    private boolean isInTimeTier1() {
+        if (this.hitUp == null || this.hitDown == null) {
+            return false;
+        }
+        //Undefined start time is when useStartTime option is false in the yaml
+        //for example for usage with simulations
+        //-> we keep all the hits
+        Float st = this.hitUp.getStartTime();
+        if (st == null) {
+            return true;
+        }
+        if (!Float.isFinite(st) || st <= 0f) {
+            return false;
+        }
+        double tSum = this.hitUp.getTime() + this.hitDown.getTime();
+        return Double.isFinite(tSum) && Math.abs(tSum) < BAR_TWIN;
     }
 
     public void setHitUp(ATOFHit hit_up) {

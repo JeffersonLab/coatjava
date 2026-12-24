@@ -129,7 +129,7 @@ final class GNNGraphBuilder {
             nodeFeatures[i][9] = (float)(v[9]);
         }
 
-        // --- Edge construction (directed, layer_gap in [1, MAX_LAYER_GAP]) -----------
+        // --- Edge construction (directed, layer_gap in [1, maxLayerGap()]) -----------
         int[] absLayer = new int[n];
         double[] xRaw = new double[n];
         double[] yRaw = new double[n];
@@ -153,7 +153,7 @@ final class GNNGraphBuilder {
             for (int j = 0; j < n; j++) {
                 if (i == j) continue;
                 int gap = absLayer[j] - absLayer[i];
-                if (gap < 1 || gap > GNNConstants.MAX_LAYER_GAP) continue;
+                if (gap < 1 || gap > GNNConstants.maxLayerGap()) continue;
                 double dx = xRaw[i] - xRaw[j];
                 double dy = yRaw[i] - yRaw[j];
                 if (dx*dx + dy*dy > GNNConstants.MAX_EDGE_DIST_SQ) continue;
@@ -175,7 +175,7 @@ final class GNNGraphBuilder {
             // dphi wrapped into [-pi, pi]
             double dphi = phiRaw[s] - phiRaw[d];
             dphi = ((dphi + Math.PI) % (2.0 * Math.PI) + 2.0 * Math.PI) % (2.0 * Math.PI) - Math.PI;
-            double dlayer = (double)(absLayer[d] - absLayer[s]) / GNNConstants.MAX_LAYER_GAP;
+            double dlayer = (double)(absLayer[d] - absLayer[s]) / GNNConstants.GAP_NORM;
 
             double doca, z1, z2;
             Line3D ls = nodeLine.get(s);

@@ -18,6 +18,9 @@ import org.jlab.geom.prim.Point3D;
 public class RadialKFHit implements KFHit {
 
 	private double r,phi,z;
+	private final double hx, hy;
+	// centre of the (r, phi) measurement frame; 0 = AHDC axis (see setCenter)
+	private double cx = 0, cy = 0;
     Line3D line;
 	RealMatrix measurementNoise = null;
 
@@ -25,7 +28,21 @@ public class RadialKFHit implements KFHit {
 		this.z = z;
 		this.r = Math.hypot(x,y);
 		this.phi = Math.atan2(y,x);
+		this.hx = x;
+		this.hy = y;
         line = new Line3D(x,y,0,x,y,1); // a line parallel to the beam axis
+	}
+
+	/**
+	 * Measure (r, phi) about (cx, cy) instead of the AHDC axis. Used for the beamline hit when the
+	 * beam is offset from the AHDC axis (run beam position from CCDB): with the centre on the beam point,
+	 * r = 0 constrains the track to pass through that point.
+	 */
+	public void setCenter(double cx, double cy) {
+		this.cx = cx;
+		this.cy = cy;
+		this.r = Math.hypot(hx - cx, hy - cy);
+		this.phi = Math.atan2(hy - cy, hx - cx);
 	}
 
 	@Override
@@ -56,8 +73,8 @@ public class RadialKFHit implements KFHit {
 	@Override
 	public RealVector getProjectionVector(RealVector x) {
 
-		double xx = x.getEntry(0);
-		double yy = x.getEntry(1);
+		double xx = x.getEntry(0) - cx;
+		double yy = x.getEntry(1) - cy;
 		double zz = x.getEntry(2);
 
 		double r = Math.hypot(xx, yy);
@@ -70,8 +87,8 @@ public class RadialKFHit implements KFHit {
 	@Override
 	public RealMatrix getProjectionMatrix(RealVector x) {
 
-		double xx = x.getEntry(0);
-		double yy = x.getEntry(1);
+		double xx = x.getEntry(0) - cx;
+		double yy = x.getEntry(1) - cy;
 
 		double drdx = (xx) / (Math.hypot(xx, yy));
 		double drdy = (yy) / (Math.hypot(xx, yy));

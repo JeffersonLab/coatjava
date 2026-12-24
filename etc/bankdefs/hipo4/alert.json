@@ -339,7 +339,7 @@
       }, {
         "name": "p_drift",
         "type": "F",
-        "info": "Momentum in the drift region (MeV)"
+        "info": "Momentum in the drift region (MeV). -1 marks a Hough-fallback track (hcTier1 on)"
       }, {
         "name": "chi2",
         "type": "F",
@@ -480,6 +480,202 @@
       "name": "atof_match",
       "type": "B",
       "info": "1 if there is a ATOF match, 0 if not"
+      }
+    ]
+  }, {
+    "name": "AHDC::kffit",
+    "group": 23000,
+    "item": 37,
+    "info": "Quality of the Kalman fit with hcTier1 on, one row per AHDC::kftrack row, in the same order; not written with hcTier1 off",
+    "entries": [
+      {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "chi2",
+        "type": "F",
+        "info": "total chi2 of the fit over the AHDC hits (weighted), the beamline and the ATOF hit"
+      }, {
+        "name": "ndf",
+        "type": "I",
+        "info": "degrees of freedom of chi2; can be 0 or negative for few hits"
+      }
+    ]
+  }, {
+    "name": "AHDC::kfhits",
+    "group": 23000,
+    "item": 38,
+    "info": "AHDC hits of the Kalman fit with hcTier1 on, one row per hit of the AHDC::kftrack tracks; not written with hcTier1 off",
+    "entries": [
+      {
+        "name": "id",
+        "type": "S",
+        "info": "hit id, as AHDC::hits"
+      }, {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "weight",
+        "type": "F",
+        "info": "weight of the hit in the fit: 1 full weight, 0 outlier"
+      }
+    ]
+  }, {
+    "name": "AHDC::gtrack",
+    "group": 23000,
+    "item": 28,
+    "info": "Reco global fit tracks (ALERT gfit key), proton hypothesis with a hydrogen gas target, one row per AHDC::track row, in the same order; matched to AHDC::kftrack by trackid",
+    "entries": [
+      {
+        "name": "trackid",
+        "type": "I",
+        "info": "track id, as AHDC::kftrack"
+      }, {
+        "name": "status",
+        "type": "B",
+        "info": "fit status: 0 ok, 1 not converged, 2 fewer than 3 hits, 3 trajectory left the field map or stopped before a used hit, 4 non-finite result or exception, 5 not fitted (fewer hits than gfitMinHits): Kalman-filter state"
+      }, {
+        "name": "flags",
+        "type": "S",
+        "info": "bit flags: 1 second minimum within cost 1, 2 p or theta outside the start grid, 4 covariance from the Gauss-Newton Hessian, 8 a hit flip won, 32 no ATOF hit within 1.5 rows (9 deg) of the track in azimuth (atof_* can still give a more distant wedge), 64 no electron vertex or a Forward Tagger electron (z prior off), 128 seed from helix fit, 1024 failed high-rate clean-hit quality cuts, 4096 not fitted (gfitMinHits), Kalman-filter state, 8192 no ATOF position parameters in CCDB, fit without the ATOF term"
+      }, {
+        "name": "x",
+        "type": "F",
+        "info": "x of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "y",
+        "type": "F",
+        "info": "y of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "z",
+        "type": "F",
+        "info": "z of the point of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "px",
+        "type": "F",
+        "info": "px in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "py",
+        "type": "F",
+        "info": "py in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "pz",
+        "type": "F",
+        "info": "pz in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "d0",
+        "type": "F",
+        "info": "signed distance of closest approach to the beam line in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "phi0",
+        "type": "F",
+        "info": "azimuth of the momentum at closest approach in rad; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "p",
+        "type": "F",
+        "info": "momentum in MeV; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "z0",
+        "type": "F",
+        "info": "z at closest approach in mm; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "theta",
+        "type": "F",
+        "info": "polar angle in rad; fit result for status 0, Kalman-filter state for status 5, else NaN"
+      }, {
+        "name": "c00",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,0, NaN unless status 0"
+      }, {
+        "name": "c01",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,1"
+      }, {
+        "name": "c02",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,2"
+      }, {
+        "name": "c03",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,3"
+      }, {
+        "name": "c04",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 0,4"
+      }, {
+        "name": "c11",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,1"
+      }, {
+        "name": "c12",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,2"
+      }, {
+        "name": "c13",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,3"
+      }, {
+        "name": "c14",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 1,4"
+      }, {
+        "name": "c22",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,2"
+      }, {
+        "name": "c23",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,3"
+      }, {
+        "name": "c24",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 2,4"
+      }, {
+        "name": "c33",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 3,3"
+      }, {
+        "name": "c34",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 3,4"
+      }, {
+        "name": "c44",
+        "type": "F",
+        "info": "covariance (d0, phi0, ln p, z0, theta) element 4,4"
+      }, {
+        "name": "cost",
+        "type": "F",
+        "info": "final cost (-2 log likelihood), NaN for status 2, 4 and 5"
+      }, {
+        "name": "n_hits",
+        "type": "S",
+        "info": "number of hits in the final fit, recovered hits included"
+      }, {
+        "name": "n_added",
+        "type": "S",
+        "info": "number of hits added by recovery"
+      }, {
+        "name": "n_iter",
+        "type": "S",
+        "info": "number of Levenberg-Marquardt iterations of the final fit, summed over its starting points and wire-side flips"
+      }, {
+        "name": "n_min",
+        "type": "S",
+        "info": "number of distinct minima found (more than 3 sigma apart)"
+      }, {
+        "name": "atof_sector",
+        "type": "B",
+        "info": "ATOF::hits sector of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
+      }, {
+        "name": "atof_layer",
+        "type": "B",
+        "info": "ATOF::hits layer of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
+      }, {
+        "name": "atof_component",
+        "type": "B",
+        "info": "ATOF::hits component of the wedge hit that matches the fitted track best, searched within 3 rows (18 deg) in azimuth, 6 with hcTier1; no cut on the match, so it may be unrelated to the track; -1 if none or status not 0"
       }
     ]
   }, {

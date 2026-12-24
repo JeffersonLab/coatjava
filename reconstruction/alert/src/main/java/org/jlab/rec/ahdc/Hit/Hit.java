@@ -5,6 +5,7 @@ import org.apache.commons.math3.linear.ArrayRealVector;
 import org.apache.commons.math3.linear.MatrixUtils;
 import org.apache.commons.math3.linear.RealMatrix;
 import org.apache.commons.math3.linear.RealVector;
+import org.jlab.rec.alert.AlertTier1;
 import org.jlab.detector.calib.utils.DatabaseConstantProvider;
 import org.jlab.geom.detector.alert.AHDC.AlertDCDetector;
 import org.jlab.geom.prim.Line3D;
@@ -34,6 +35,8 @@ public class Hit implements Comparable<Hit>, KFHit {
 	private double  residual;
 	private double  residual_LR;
 	private int	trackId;
+	private boolean dafOn = false; // KF DAF: measurement is the weighted mixture of +-doca on the signed distance
+	private double  dafPlus, dafMinus;
 
     //updated constructor with ADC
 	/**
@@ -206,29 +209,58 @@ public class Hit implements Comparable<Hit>, KFHit {
 		return new ArrayRealVector(new double[]{this.doca});
 	}
 
+	private double signedDistance(Point3D point) {
+		Line3D closest = wireLine.distance(point);
+		Point3D wirePoint = closest.origin();
+		Point3D trackPoint = closest.end();
+		double cross = wirePoint.x() * trackPoint.y() - wirePoint.y() * trackPoint.x();
+		return Math.copySign(closest.length(), cross == 0.0 ? 1.0 : cross);
+	}
+
+	/** DAF assignment probabilities of the two sides (the rest is the outlier hypothesis). */
+	public void setDafWeights(double plus, double minus) {dafOn = true; dafPlus = plus; dafMinus = minus;}
+	public void clearDafWeights() {dafOn = false;}
+	/** Effective number of measurements this hit contributes (1 without DAF). */
+	public double getDafWeight() {return dafOn ? dafPlus + dafMinus : 1;}
+	/** Signed distance of the state to the wire. */
+	public double signedDistance(RealVector x) {return signedDistance(new Point3D(x.getEntry(0), x.getEntry(1), x.getEntry(2)));}
+
 	@Override
     public RealMatrix getMeasurementNoiseMatrix() {
 		double mean_error = 0.471; // mm (no difference between adc and time)
-		double error_on_adc = (1.15146*raw_adc + 437.63)/(3.21187*raw_adc + 878.855); // mm
-		double error_on_time = (0.4423*time + 13.7215)/(0.846038*time + 31.9867); // mm
+		final boolean tier1 = AlertTier1.on();
+		double safeAdc = tier1 ? (Double.isFinite(raw_adc) ? Math.max(raw_adc, 0.0) : 0.0) : raw_adc;
+		double safeTime = tier1 ? (Double.isFinite(time) ? Math.max(time, 0.0) : 0.0) : time;
+		double error_on_adc = (1.15146 * safeAdc + 437.63) / (3.21187 * safeAdc + 878.855); // mm
+		double error_on_time = (0.4423 * safeTime + 13.7215) / (0.846038 * safeTime + 31.9867); // mm
 		double error = error_on_adc*error_on_time/mean_error; // mm
-		
-		return new Array2DRowRealMatrix(new double[][]{{Math.pow(error, 2)}}); // mm^2
+		if (tier1 && (!Double.isFinite(error) || error <= 0.0)) error = mean_error;
+		double variance = Math.pow((tier1 ? 2.0 : 1.0) * error, 2); // tier-1 doubles the doca error
+		if (dafOn) variance /= Math.max(dafPlus + dafMinus, 1e-6);
+		return new Array2DRowRealMatrix(new double[][]{{variance}}); // mm^2
 		//return new Array2DRowRealMatrix(new double[][]{{0.09}});
+	}
+
+	/** Doca variance without the DAF weight. */
+	public double getDocaVariance() {
+		double w = getDafWeight();
+		return getMeasurementNoiseMatrix().getEntry(0, 0) * Math.max(w, 1e-6);
 	}
 
 	// Projection function
 	@Override
 	public RealVector getProjectionVector(RealVector x) {
-		double d = this.distance(new Point3D(x.getEntry(0), x.getEntry(1), x.getEntry(2)));
+		Point3D point = new Point3D(x.getEntry(0), x.getEntry(1), x.getEntry(2));
+		double d = dafOn ? signedDistance(point) : this.distance(point);
 		return MatrixUtils.createRealVector(new double[]{d});
 	}
 
 	@Override
 	public RealVector getInnovationVector(RealVector x) {
-		RealVector measured = getMeasurementVector();
 		RealVector predicted = getProjectionVector(x);
-		return measured.subtract(predicted);
+		double w = dafPlus + dafMinus;
+		double measured = dafOn ? (w > 0 ? (dafPlus - dafMinus) / w * this.doca : 0) : this.doca;
+		return new ArrayRealVector(new double[]{measured - predicted.getEntry(0)});
 	}
 
 	// Jacobian matrix of the measurement with respect to (x, y, z, px, py, pz)
