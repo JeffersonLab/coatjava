@@ -1,5 +1,6 @@
 package org.jlab.rec.ahdc.Banks;
 
+import org.apache.commons.math3.linear.RealMatrix;
 import org.jlab.io.base.DataBank;
 import org.jlab.io.base.DataEvent;
 import org.jlab.rec.alert.AI.InterCluster;
@@ -12,6 +13,7 @@ import org.jlab.rec.ahdc.PreCluster.PreCluster;
 import org.jlab.rec.alert.Track.Track;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class RecoBankWriter {
 
@@ -125,13 +127,21 @@ public class RecoBankWriter {
 
 	/// Here the relavant informations of the tracks are filled in the Kalman Filter
 	public DataBank fillAHDCKFTrackBank(DataEvent event, ArrayList<Track> tracks) {
+		if (tracks == null || tracks.isEmpty()) return null;
 
-		DataBank bank = event.createBank("AHDC::kftrack", tracks.size());
+		List<Track> validKfTracks = new ArrayList<>(tracks.size());
+		for (Track track : tracks) {
+			if (isValidKfTrack(track)) {
+				validKfTracks.add(track);
+			}
+		}
+		if (validKfTracks.isEmpty()) return null;
+
+		DataBank bank = event.createBank("AHDC::kftrack", validKfTracks.size());
 
 		int row = 0;
 
-		for (Track track : tracks) {
-			if (track == null) continue;
+		for (Track track : validKfTracks) {
 			double x  = track.get_X0();
 			double y  = track.get_Y0();
 			double z  = track.get_Z0();
@@ -252,4 +262,32 @@ public class RecoBankWriter {
 
         return bank;
     }
+
+	private static boolean isValidKfTrack(Track track) {
+		if (track == null || track.is_kfFailed()) return false;
+		double x = track.get_X0();
+		double y = track.get_Y0();
+		double z = track.get_Z0();
+		if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return false;
+		double px = track.get_px();
+		double py = track.get_py();
+		double pz = track.get_pz();
+		if (!Double.isFinite(px) || !Double.isFinite(py) || !Double.isFinite(pz)) return false;
+		double p = Math.sqrt(px * px + py * py + pz * pz);
+		if (!Double.isFinite(p) || p <= 1e-9) return false;
+		if (!Double.isFinite(track.get_path())
+				|| !Double.isFinite(track.get_dEdx())
+				|| !Double.isFinite(track.get_p_drift())
+				|| !Double.isFinite(track.get_sum_residuals())) {
+			return false;
+		}
+		RealMatrix mat = track.getErrorCovarianceMatrix();
+		if (mat == null || mat.getRowDimension() != 6 || mat.getColumnDimension() != 6) return false;
+		for (int i = 0; i < 6; i++) {
+			for (int j = 0; j < 6; j++) {
+				if (!Double.isFinite(mat.getEntry(i, j))) return false;
+			}
+		}
+		return true;
+	}
 }
