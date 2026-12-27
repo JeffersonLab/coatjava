@@ -52,11 +52,19 @@ stages:
 
 mirror:
   stage: mirror
+  variables:
+    GIT_STRATEGY: none
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
   script:
-    - git clone --mirror https://github.com/jeffersonlab/coatjava github
-    - cd github && git push --mirror https://gitlab-ci-token:${CI_JOB_TOKEN}@code.jlab.org/hallb/clas12/coatjava/avajtaoc.git
+    - rm -rf github
+    - git clone --bare https://github.com/jeffersonlab/coatjava github
+    - cd github
+    - >
+      git push --prune --force -o ci.skip
+      "https://gitlab-ci-token:${CI_JOB_TOKEN}@code.jlab.org/hallb/clas12/coatjava/avajtaoc.git"
+      '+refs/heads/*:refs/heads/*'
+      '+refs/tags/*:refs/tags/*'
 
 build:
   stage: build
