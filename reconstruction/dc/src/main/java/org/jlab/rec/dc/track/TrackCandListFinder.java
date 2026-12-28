@@ -202,7 +202,8 @@ public class TrackCandListFinder {
     private int calcInitTrkQ(double a, double TORSCALE) {
         //positive charges bend outward for nominal GEMC field configuration
         int q = (int) Math.signum(a);
-        q *= (int) -1 * Math.signum(TORSCALE); // flip the charge according to the field scale
+        int torSign = (int) Math.signum(TORSCALE);
+        q *= -torSign; // flip the charge according to the field scale
 
         return q;
     }
