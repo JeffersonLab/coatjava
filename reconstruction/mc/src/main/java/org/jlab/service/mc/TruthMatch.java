@@ -959,13 +959,8 @@ public class TruthMatch extends ReconstructionEngine {
         for (int ihit = 0; ihit < hitsBank.rows(); ihit++) {
             RecHit curHit = new RecHit();
 
-            /**
-             * The following line is *WRONG*, variable *id* is not correct,
-             * instead we should use indexLadc(tdc) *** curHit.id =
-             * hitsBank.getShort("id", ihit) - 1; // -1, as id start from 1***
-             */
-            curHit.id = (int) hitsBank.getShort("indexLtdc", ihit) / 2;   // We should devide to 2, as each MC::True hit is digitized into two ADC/TDC hits.
-            // Now let's make sure the hit is not removed by the background merging
+            // In native GEMC 5+ output, indexLtdc already equals MC::True.hitn - 1.
+            curHit.id = hitsBank.getShort("indexLtdc", ihit);
 
             if (!mchitsInCND.containsKey(curHit.id)) {
                 continue;
