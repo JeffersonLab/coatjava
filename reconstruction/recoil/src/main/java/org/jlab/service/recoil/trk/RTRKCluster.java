@@ -106,7 +106,13 @@ public class RTRKCluster extends ArrayList<RTRKStrip> {
         return adc;
     }
     
-    public void setStatus(int val) {this.clusterStatus+=val;}
+    public void setStatus(int val) {
+        int newStatus = this.clusterStatus + val;
+        if (newStatus < Byte.MIN_VALUE || newStatus > Byte.MAX_VALUE) {
+            throw new IllegalArgumentException("clusterStatus overflow: " + newStatus);
+        }
+        this.clusterStatus = (byte) newStatus;
+    }
     
     public byte getStatus()  {return clusterStatus;}
     
