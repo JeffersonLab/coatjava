@@ -260,9 +260,11 @@ public abstract class AHit implements Comparable<AHit> {
     }
 
     public int getStatus() {
-        int status =0;
-        for(int bitIndex=0; bitIndex<4; bitIndex++) {
-            status += ((_StatusWord >> bitIndex) & 1)*Math.pow(10, bitIndex);
+        int status = 0;
+        int decimalPlace = 1;
+        for (int bitIndex = 0; bitIndex < 4; bitIndex++) {
+            status += ((_StatusWord >> bitIndex) & 1) * decimalPlace;
+            decimalPlace *= 10;
         }
         return status;
     }
