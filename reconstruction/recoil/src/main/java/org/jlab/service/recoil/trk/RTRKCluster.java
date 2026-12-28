@@ -106,7 +106,7 @@ public class RTRKCluster extends ArrayList<RTRKStrip> {
         return adc;
     }
     
-    public void setStatus(int val) {this.clusterStatus+=val;}
+    public void setStatus(byte val) {this.clusterStatus+=val;}
     
     public byte getStatus()  {return clusterStatus;}
     
