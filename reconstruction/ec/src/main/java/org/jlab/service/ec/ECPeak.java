@@ -24,7 +24,7 @@ public class ECPeak implements Comparable {
     private Line3D              peakLine   = new Line3D();
     public int                  indexMaxStrip = -1;
     private int                 peakOrder     = -1;
-    private int                 peakStatus    = 1;
+    private byte                peakStatus    = 1;
     private boolean             peakSplit     = false;
     private double              peakDistanceEdge = 0.0;
     private double              peakMoment       = 0.0;
@@ -48,13 +48,19 @@ public class ECPeak implements Comparable {
     }
     
     public void setOrder(int order)       {peakOrder = order;}
-    public void setStatus(int val)        {peakStatus+=val;}
+    public void setStatus(int val) {
+        int newStatus = this.peakStatus + val;
+        if (newStatus < Byte.MIN_VALUE || newStatus > Byte.MAX_VALUE) {
+            throw new IllegalArgumentException("peakStatus overflow: " + newStatus);
+        }
+        this.peakStatus = (byte) newStatus;
+    }
     public void setSplitRatio(double val) {splitRatio = val;}
     public void setPeakSplit(boolean val) {peakSplit = val;}
     public void setimap(int v1, int v2)   {imap.put(v1, v2);}
    
     public int    getOrder()      {return peakOrder;}    
-    public int    getStatus()     {return peakStatus;}    
+    public byte   getStatus()     {return peakStatus;}    
     public double getSplitRatio() {return splitRatio;}    
     public int    getSplitStrip() {return splitStrip;}
     public Line3D getLine()       {return peakLine;}
