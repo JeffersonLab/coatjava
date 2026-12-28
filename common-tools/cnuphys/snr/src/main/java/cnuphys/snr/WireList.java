@@ -89,7 +89,7 @@ public class WireList extends ArrayList<Integer> {
 	@Override
 	public void clear() {
 		super.clear();
-		counts = new byte[_numWires];	
+		counts = new int[_numWires];	
 	}
 	
 	/**
