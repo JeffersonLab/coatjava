@@ -261,7 +261,7 @@ public class Road {
             int ibit = (htccComponent-1) +(htccLayer-1)*4;
             htccMaskArray[ibit]=1;
         }
-        byte htccMask=0;
+        int htccMask = 0;
 //        System.out.println("Mask " + htccPMTS.size());
         for(int ibit=0; ibit<8; ibit++) {
             if(htccMaskArray[ibit]>0) {
@@ -270,7 +270,7 @@ public class Road {
 //                System.out.println(ibit + " " + imask + " " + htccMask);
             }
         }
-        return htccMask;
+        return (byte) htccMask;
     }
     
     private static ArrayList<int[]> htccPMT(double th, double ph) {
