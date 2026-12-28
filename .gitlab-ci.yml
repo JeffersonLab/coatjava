@@ -30,7 +30,8 @@ default:
     - clonfarm3-shell
   stage: test
   needs: [build,download]
-  dependencies: [build,download]
+  dependencies: [build]
+  extends: .data_cache
   interruptible: true
   before_script:
     - export JAVA_HOME=/usr/clas12/offline/jdk/21.0.2
@@ -83,20 +84,34 @@ build:
       - coatjava.tar.gz
       - clara.tar.gz
 
+.data_cache:
+  cache:
+    policy: pull
+    key: raw_data-$EVIOFILE
+    paths:
+      - $EVIOFILE
+
 download:
   stage: build
+  cache:
+    key: raw_data-$EVIOFILE
+    paths:
+      - $EVIOFILE
   script:
+    - |
+      if [ -f "$EVIOFILE" ]; then
+        echo "cache hit, not downloading test data"
+        exit 0
+      else
+        echo "cache miss, downloading test data ..."
+      fi
     - GIT_LFS_SKIP_SMUDGE=1 git clone https://code.jlab.org/hallb/clas12/validation-data
     - cd validation-data
     - git lfs install --skip-smudge
-    - git config lfs.fetchinclude raw/rg-d/$EVIOFILE
+    - git config lfs.fetchinclude "raw/rg-d/$EVIOFILE"
     - git lfs pull
     - cd -
-    - ln validation-data/raw/rg-d/$EVIOFILE
-  artifacts:
-    when: always
-    paths:
-      - $EVIOFILE
+    - mv "validation-data/raw/rg-d/$EVIOFILE" .
 
 spotbugs:
   stage: test
@@ -162,7 +177,8 @@ eb:
 decoder:
   stage: test
   needs: [build,download]
-  dependencies: [build,download]
+  dependencies: [build]
+  extends: .data_cache
   script:
     - tar -xzf clara.tar.gz
     - decoder -l FINE -n 1000 -o decoded.hipo $EVIOFILE
@@ -170,7 +186,8 @@ decoder:
 clara:
   stage: test
   needs: [build,download]
-  dependencies: [build,download]
+  dependencies: [build]
+  extends: .data_cache
   script:
     - tar -xzf clara.tar.gz
     - run-clara -v -c $CLARA_HOME -t 4 -y ./etc/services/data-ai.yaml -n 30 -o out $EVIOFILE
