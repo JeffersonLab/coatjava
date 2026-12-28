@@ -34,9 +34,9 @@ public class Mesh3D implements Transformable, Showable{
     @Override
     public void translateXYZ(double dx, double dy, double dz) {
         for(int p = 0; p < this.meshPoints.length; p+=3){
-            this.meshPoints[p]   += dx;
-            this.meshPoints[p+1] += dy;
-            this.meshPoints[p+2] += dz;
+            this.meshPoints[p]   = (float) (this.meshPoints[p] + dx);
+            this.meshPoints[p+1] = (float) (this.meshPoints[p+1] + dy);
+            this.meshPoints[p+2] = (float) (this.meshPoints[p+2] + dz);
         }
     }
 
