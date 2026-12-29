@@ -54,10 +54,10 @@ public class TransverseSolenoidProbe extends SolenoidProbe {
 		z -= _transverseSolenoid.getShiftZ();
 
 		_cell.calculate(x, y, z, result);
-		double sf = _transverseSolenoid._scaleFactor;
-		result[X] *= sf;
-		result[Y] *= sf;
-		result[Z] *= sf;
+		float sf = (float) _transverseSolenoid._scaleFactor;
+		result[X] = result[X] * sf;
+		result[Y] = result[Y] * sf;
+		result[Z] = result[Z] * sf;
 
 	}
 
