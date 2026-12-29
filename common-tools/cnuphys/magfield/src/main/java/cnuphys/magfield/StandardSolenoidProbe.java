@@ -100,9 +100,9 @@ public class StandardSolenoidProbe extends SolenoidProbe {
 	
 
 		double sf = _solenoid.getScaleFactor();
-		result[X] *= sf;
-		result[Y] *= sf;
-		result[Z] *= sf;
+		result[X] = (float) (result[X] * sf);
+		result[Y] = (float) (result[Y] * sf);
+		result[Z] = (float) (result[Z] * sf);
 	}
 
 }
