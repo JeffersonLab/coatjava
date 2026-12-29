@@ -2290,7 +2290,7 @@ public class TruthMatch extends ReconstructionEngine {
         int count = 0;
 
         for (int i = bit1; i <= bit2; i++) {
-            count += (word >> i) & 1;
+            count += (int) ((word >> i) & 1L);
         }
 
         return count;
